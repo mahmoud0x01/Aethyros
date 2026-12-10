@@ -26,8 +26,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/comparison.svg" alt="Animated comparison. With any other agent, you notice the issue and orchestrate the model. With Aethyros, it notices the issue and orchestrates the model, and the failing test turns green." width="900"><br>
-  <sub>With any other agent, you notice the issue and orchestrate the model. With Aethyros, it does.</sub>
+  <a href="https://aethyros.com/#compare">
+    <img src="docs/assets/session-comparison.svg" alt="A CSV importer drops leading zeros from an ID. With any other agent, you point out the issue. Aethyros spots the loop, identifies the cause, and steers the worker so the test passes." width="900">
+  </a>
 </p>
 
 [![Aethyros: the worker fixes a CSV importer while Aethyros reviews its plan and steps in with the one detail it missed](docs/assets/hero.png)](https://aethyros.com)
@@ -47,6 +48,8 @@ the session taught for the next one.
 
 The core idea of Aethyros is **eight cognitive intelligences**: its brain is built on them, and each one wakes at the moment it is needed while the worker runs.
 
+---
+
 ### Eight cognitive intelligences
 
 Aethyros's brain is built on eight cognitive intelligences. Each one wakes at the moment it is needed while the worker runs:
@@ -61,6 +64,8 @@ Aethyros's brain is built on eight cognitive intelligences. Each one wakes at th
 | 6 | **Epistemic vigilance** | Checks claims against the evidence (tool results, files) before an answer reaches you. |
 | 7 | **Cognitive flexibility** | Changes the approach when the current one stops working. |
 | 8 | **Metareasoning** | Decides what is worth thinking about: priorities, and how much time and how many tokens to spend. |
+
+---
 
 ### Features
 
@@ -79,6 +84,8 @@ Aethyros's brain is built on eight cognitive intelligences. Each one wakes at th
 - **Attachments**: drop or paste files, folders and images into the prompt bar.
 - **Local first**: everything runs on `127.0.0.1` with an embedded PostgreSQL; your data stays in `~/.aethyros`.
 
+---
+
 ### Installation
 
 **macOS** (macOS 26 or later, Intel; runs on Apple silicon through Rosetta 2): download `Aethyros-1.0.0-macOS-x64.zip` from the [Releases](https://github.com/mahmoud0x01/Aethyros/releases) page, unzip it and move `Aethyros.app` to Applications. The app is not notarized yet, so macOS blocks it on first launch: open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
@@ -96,6 +103,8 @@ chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
 Each release has a `SHA256SUMS` file attached, so you can verify your download.
 
 On first launch, open **Settings**, connect a provider with its API key, and choose a model at the top of the window.
+
+---
 
 ### Building from source
 
@@ -130,6 +139,8 @@ cd packages/aethyros && uv run pytest -q tests
 See the [developer guide](docs/aethyros/README.md) and the [architecture](docs/aethyros/ARCHITECTURE.md) for how the
 pieces fit together.
 
+---
+
 ### How it works
 
 ```
@@ -147,6 +158,8 @@ pieces fit together.
 | macOS app | `packages/desktop-native` | The native SwiftUI interface. |
 | Linux app | `packages/desktop-linux` | The web interface in a Tauri window, with the host that starts the engine and the service. |
 
+---
+
 ### Community
 
 - Reddit: [r/aethyros](https://www.reddit.com/r/aethyros)
@@ -155,6 +168,8 @@ pieces fit together.
 
 Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first. To report a security issue, see
 [SECURITY.md](SECURITY.md).
+
+---
 
 ### Be an early contributor
 
@@ -170,6 +185,8 @@ Early contributors appear here:
 </p>
 
 If Aethyros is useful to you, a [star on GitHub](https://github.com/mahmoud0x01/Aethyros) helps others find it.
+
+---
 
 ### License
 

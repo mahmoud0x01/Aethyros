@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1268" height="561" viewBox="0 0 1268 561" role="img" aria-labelledby="title description">
+  <title id="title">Any other agent versus Aethyros</title>
+  <desc id="description">Both workers hit a CSV importer test that drops leading zeros. On the left, you notice and tell the worker to keep the ID as a string. On the right, Aethyros spots the loop, identifies the cause, and steers the worker. The regression test passes.</desc>
+  <!-- The comparison from https://aethyros.com/#compare, laid out as a standalone SVG image. -->
+  <style>
+    svg {
+      --background: #11100e;
+      --border: #453b2e;
+      --text: #f2eade;
+      --muted: #beb3a2;
+      --gold: #e2bd78;
+      --good: #8fd19e;
+      --bad: #ef8f7e;
+    }
+
+    .background { fill: var(--background); }
+    .well { fill: var(--background); stroke: var(--border); }
+    .title { fill: var(--text); font: 33.6px Baskerville, "Iowan Old Style", Georgia, serif; letter-spacing: -.025em; }
+    .status, .chip, .log { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .status { font-size: 11.2px; font-weight: 600; letter-spacing: .08em; text-anchor: end; }
+    .status, .log, .caption, .subtitle { fill: var(--muted); }
+    .running, .fixing, .flash { opacity: 0; }
+    .chip, .log { font-size: 12.8px; }
+    .chip { fill: var(--text); font-weight: 500; text-anchor: middle; letter-spacing: .04em; }
+    .caption, .label, .subtitle { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .caption { font-size: 16.96px; }
+    .label { font-size: 15.2px; font-weight: 600; letter-spacing: .12em; }
+    .subtitle { font-size: 12.8px; font-weight: 500; }
+    .caption-name { font-weight: 700; }
+    .bright { fill: var(--text); }
+    .gold { fill: var(--gold); }
+    .good { fill: var(--good); }
+    .bad { fill: var(--bad); }
+    .strike { stroke: var(--muted); stroke-width: 1.5; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .enter, .running, .failing, .fixing, .resolved, .flash, .glow, .failure, .fixed, .strike {
+        animation-duration: 14s;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+      }
+
+      .model { animation-name: model; }
+      .tools { animation-name: tools; }
+      .memory { animation-name: memory; }
+      .supervisor { animation-name: supervisor; }
+      .editing { animation-name: editing; }
+      .test-error { animation-name: test-error; }
+      .watching { animation-name: watching; }
+      .retrying { animation-name: retrying; }
+      .diagnosis { animation-name: diagnosis; }
+      .direction { animation-name: direction; }
+      .human-caption { animation-name: human-caption; }
+      .test-pass { animation-name: test-pass; }
+      .supervisor-caption { animation-name: supervisor-caption; }
+      .running { animation-name: running; }
+      .failing { animation-name: failing; }
+      .fixing { animation-name: fixing; }
+      .resolved { animation-name: resolved; }
+      .flash { animation-name: flash; }
+      .glow { animation-name: glow; }
+      .failure { animation-name: failure-color; }
+      .fixed { animation-name: fixed-color; }
+      .strike { animation-name: strike; }
+      .pulse { animation: pulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    }
+
+    @keyframes model { 0%, 2.14%, 100% { opacity: 0; transform: translateY(8px); } 5.14%, 92% { opacity: 1; transform: none; } }
+    @keyframes tools { 0%, 4.29%, 100% { opacity: 0; transform: translateY(8px); } 7.29%, 92% { opacity: 1; transform: none; } }
+    @keyframes memory { 0%, 6.43%, 100% { opacity: 0; transform: translateY(8px); } 9.43%, 92% { opacity: 1; transform: none; } }
+    @keyframes supervisor { 0%, 10.71%, 100% { opacity: 0; transform: translateY(8px); } 13.71%, 92% { opacity: 1; transform: none; } }
+    @keyframes editing { 0%, 17.14%, 100% { opacity: 0; transform: translateY(8px); } 20.14%, 92% { opacity: 1; transform: none; } }
+    @keyframes test-error { 0%, 25.71%, 100% { opacity: 0; transform: translateY(8px); } 28.71%, 92% { opacity: 1; transform: none; } }
+    @keyframes watching { 0%, 32.86%, 100% { opacity: 0; transform: translateY(8px); } 35.86%, 92% { opacity: 1; transform: none; } }
+    @keyframes retrying { 0%, 35.71%, 100% { opacity: 0; transform: translateY(8px); } 38.71%, 92% { opacity: 1; transform: none; } }
+    @keyframes diagnosis { 0%, 41.43%, 100% { opacity: 0; transform: translateY(8px); } 44.43%, 92% { opacity: 1; transform: none; } }
+    @keyframes direction { 0%, 50%, 100% { opacity: 0; transform: translateY(8px); } 53%, 92% { opacity: 1; transform: none; } }
+    @keyframes human-caption { 0%, 52.86%, 100% { opacity: 0; transform: translateY(8px); } 55.86%, 92% { opacity: 1; transform: none; } }
+    @keyframes test-pass { 0%, 60%, 100% { opacity: 0; transform: translateY(8px); } 63%, 92% { opacity: 1; transform: none; } }
+    @keyframes supervisor-caption { 0%, 62.86%, 100% { opacity: 0; transform: translateY(8px); } 65.86%, 92% { opacity: 1; transform: none; } }
+    @keyframes running { 0%, 23.57%, 100% { opacity: 1; } 25.71%, 92% { opacity: 0; } }
+    @keyframes failing { 0%, 23.57%, 100% { opacity: 0; } 25.71%, 92% { opacity: 1; } }
+    @keyframes fixing { 0%, 23.57%, 60%, 100% { opacity: 0; } 25.71%, 57.86% { opacity: 1; } }
+    @keyframes resolved { 0%, 57.86%, 100% { opacity: 0; } 60%, 92% { opacity: 1; } }
+    @keyframes flash { 0%, 25%, 40%, 100% { opacity: 0; } 28.57% { opacity: 1; } }
+    @keyframes glow { 0%, 10.71%, 100% { opacity: 0; } 14.29%, 31.43%, 68.57%, 92% { opacity: .55; } 35.71%, 61.43% { opacity: 1; } }
+    @keyframes failure-color { 0%, 25%, 100% { fill: var(--muted); } 27.14%, 92% { fill: var(--bad); } }
+    @keyframes fixed-color {
+      0%, 25%, 64.29%, 100% { fill: var(--muted); }
+      27.14%, 59.29% { fill: var(--bad); }
+    }
+    @keyframes strike { 0%, 59%, 100% { opacity: 0; } 65%, 92% { opacity: 1; } }
+    @keyframes pulse { 0% { opacity: .7; transform: scale(.7); } 80%, 100% { opacity: 0; transform: scale(1.7); } }
+  </style>
+  <defs>
+    <linearGradient id="supervisor-panel" x2="0" y2="1">
+      <stop stop-color="#2c251a"/>
+      <stop offset=".6" stop-color="#1a1611"/>
+    </linearGradient>
+    <filter id="blur" x="-10%" y="-50%" width="120%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <clipPath id="left-panel"><rect x="14" y="14" width="605" height="533" rx="18"/></clipPath>
+    <clipPath id="right-panel"><rect x="649" y="14" width="605" height="533" rx="18"/></clipPath>
+    <rect id="chip-background" class="well" x=".5" y=".5" width="176" height="45" rx="10"/>
+    <g id="stack">
+      <g class="enter model"><use href="#chip-background"/><text class="chip" x="88.5" y="27.5">Model</text></g>
+      <g transform="translate(185 0)">
+        <g class="enter tools"><use href="#chip-background"/><text class="chip" x="88.5" y="27.5">Tools</text></g>
+      </g>
+      <g transform="translate(370 0)">
+        <g class="enter memory"><use href="#chip-background"/><text class="chip" x="88.5" y="27.5">Memory</text></g>
+      </g>
+    </g>
+    <g id="running-mark"><circle cx="-64" cy="-3.5" r="3.5"/><text>RUNNING</text></g>
+    <g id="failing-mark"><circle cx="-64" cy="-3.5" r="3.5"/><text>FAILING</text></g>
+    <text id="importer-entry" class="log" x="0" y="259"><tspan>worker</tspan><tspan x="96.4">editing the importer</tspan></text>
+  </defs>
+  <rect class="background" width="1268" height="561" rx="18"/>
+
+  <rect x="14.5" y="14.5" width="604" height="532" rx="17.5" fill="#1a1611" stroke="#453b2e"/>
+  <rect class="flash" x="16" y="16" width="601" height="529" rx="17" fill="none" stroke="#ef8f7e" stroke-width="4" filter="url(#blur)" clip-path="url(#left-panel)"/>
+  <text class="title" x="43" y="72">Any other agent</text>
+  <g class="status" transform="translate(590 65)">
+    <use class="running" href="#running-mark"/>
+    <use class="bad failing" href="#failing-mark"/>
+  </g>
+  <use href="#stack" x="43" y="98"/>
+  <rect x="43.5" y="152.5" width="546" height="59" rx="9.5" fill="none" stroke="#453b2e" stroke-dasharray="3 2"/>
+  <rect class="well" x="43.5" y="230.5" width="546" height="239" rx="11.5"/>
+  <g class="log">
+    <use class="enter editing" href="#importer-entry" x="58"/>
+    <text class="enter test-error" x="58" y="284.2">tests<tspan class="bad failure" x="154.4">✕ failed: expected 001742, got 1742</tspan></text>
+    <text class="enter retrying" x="58" y="309.4">worker<tspan x="154.4">trying the same fix again…</tspan></text>
+    <text class="enter direction" x="58" y="334.6">you<tspan class="bright" x="154.4">the ID lost its leading zeros: keep it a string</tspan></text>
+  </g>
+  <text class="caption enter human-caption" x="43" y="511"><tspan class="caption-name bright">You</tspan> notice the issue and orchestrate the model.</text>
+
+  <rect x="649.5" y="14.5" width="604" height="532" rx="17.5" fill="url(#supervisor-panel)" stroke="#7a6238"/>
+  <rect class="flash" x="651" y="16" width="601" height="529" rx="17" fill="none" stroke="#ef8f7e" stroke-width="4" filter="url(#blur)" clip-path="url(#right-panel)"/>
+  <text class="title gold" x="678" y="72">Aethyros</text>
+  <g class="status" transform="translate(1225 65)">
+    <use class="running" href="#running-mark"/>
+    <use class="bad fixing" href="#failing-mark"/>
+    <g class="good resolved"><circle cx="-71.5" cy="-3.5" r="3.5"/><text>RESOLVED</text></g>
+  </g>
+  <use href="#stack" x="678" y="98"/>
+  <g class="enter supervisor">
+    <rect class="glow" x="678" y="152" width="547" height="60" rx="10" fill="none" stroke="#e2bd78" stroke-width="6" filter="url(#blur)"/>
+    <rect x="678.5" y="152.5" width="546" height="59" rx="9.5" fill="#2e281d" stroke="#e2bd78" stroke-width="1.5"/>
+    <circle class="pulse" cx="704" cy="182" r="10.25" fill="none" stroke="#e2bd78" stroke-width="1.5" opacity=".6"/>
+    <circle class="gold" cx="704" cy="182" r="4.5"/>
+    <text class="label gold" x="727" y="188">AETHYROS</text>
+    <text class="subtitle" x="836.1" y="186">a second mind watching the session</text>
+  </g>
+  <rect class="well" x="678.5" y="230.5" width="546" height="212.5" rx="11.5"/>
+  <g class="log">
+    <use class="enter editing" href="#importer-entry" x="693"/>
+    <g class="enter test-error">
+      <text x="693" y="284.2">tests<tspan class="fixed" x="789.4">✕ failed: expected 001742, got 1742</tspan></text>
+      <path class="strike" d="M789.4 280.3h262"/>
+    </g>
+    <text class="gold enter watching" x="693" y="309.4">aethyros<tspan x="789.4">metacognition: the same fix has failed twice, the</tspan><tspan x="789.4" dy="19.2">worker is looping</tspan></text>
+    <text class="gold enter diagnosis" x="693" y="353.8">aethyros<tspan x="789.4">causal reasoning: the ID is read as a number, so the</tspan><tspan x="789.4" dy="19.2">leading zeros are lost</tspan></text>
+    <text class="gold enter direction" x="693" y="398.2">aethyros<tspan x="789.4">steering the worker: keep product IDs as strings</tspan></text>
+    <text class="enter test-pass" x="693" y="423.4">worker<tspan class="good" x="789.4">✓ regression test added, all tests pass</tspan></text>
+  </g>
+  <text class="caption enter supervisor-caption" x="678" y="484.7">
+    <tspan class="caption-name gold">Aethyros</tspan> notices the issue and orchestrates the model, with<tspan x="678" dy="26.3">cognitive reasoning that catches what a person may miss.</tspan>
+  </text>
+</svg>

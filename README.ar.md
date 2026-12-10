@@ -26,8 +26,9 @@
 </p>
 
 <p align="center" dir="rtl">
-  <img src="docs/assets/comparison.svg" alt="مقارنة متحركة. مع أي وكيل آخر، أنت من يلاحظ المشكلة ويدير النموذج. مع Aethyros، هو من يلاحظ المشكلة ويدير النموذج، ويتحوّل الاختبار الفاشل إلى أخضر." width="900"><br>
-  <sub>مع أي وكيل آخر، أنت من يلاحظ المشكلة ويدير النموذج. مع Aethyros، هو من يفعل ذلك.</sub>
+  <a href="https://aethyros.com/#compare">
+    <img src="docs/assets/session-comparison.svg" alt="يفقد معالج استيراد ملفات CSV الأصفار في بداية المعرّف. مع أي وكيل آخر، تشير أنت إلى المشكلة. أما Aethyros فيلاحظ تكرار المحاولة، ويحدّد السبب، ويوجّه العامل حتى ينجح الاختبار." width="900">
+  </a>
 </p>
 
 [![Aethyros: العامل يصلح مستورد ملفات CSV بينما يراجع Aethyros خطته ويضيف التفصيل الوحيد الذي فاته](docs/assets/hero.png)](https://aethyros.com)
@@ -48,6 +49,8 @@
 
 الفكرة المحورية في Aethyros هي **ثماني ذكاءات إدراكية**: عقله مبني عليها، ويستيقظ كلٌّ منها في اللحظة التي يلزم فيها أثناء عمل العامل.
 
+---
+
 ### ثماني ذكاءات إدراكية
 
 عقل Aethyros مبني على ثماني ذكاءات إدراكية. يستيقظ كلٌّ منها في اللحظة التي يلزم فيها أثناء عمل العامل:
@@ -62,6 +65,8 @@
 | 6 | **اليقظة المعرفية** (Epistemic vigilance) | يتحقّق من الادعاءات بالأدلة (نتائج الأدوات، الملفات) قبل أن تصلك الإجابة. |
 | 7 | **المرونة الإدراكية** (Cognitive flexibility) | يغيّر الأسلوب حين يتوقف الأسلوب الحالي عن النجاح. |
 | 8 | **الاستدلال الوصفي** (Metareasoning) | يقرّر ما يستحق التفكير فيه: الأولويات، وكم من الوقت والرموز (tokens) يُنفَق. |
+
+---
 
 ### الميزات
 
@@ -79,6 +84,8 @@
   يتيحه المزوّد.
 - **المرفقات**: اسحب الملفات والمجلدات والصور أو الصقها في شريط الكتابة.
 - **محلي أولًا**: يعمل كل شيء على `127.0.0.1` مع قاعدة PostgreSQL مدمجة، وتبقى بياناتك في `~/.aethyros`.
+
+---
 
 ### التثبيت
 
@@ -105,6 +112,8 @@ chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
 يرفق مع كل إصدار ملف `SHA256SUMS` للتحقق من التنزيل.
 
 عند التشغيل الأول افتح **Settings** (الإعدادات)، واربط مزوّدًا بمفتاح API، ثم اختر نموذجًا من أعلى النافذة.
+
+---
 
 ### البناء من المصدر
 
@@ -154,6 +163,8 @@ cd packages/aethyros && uv run pytest -q tests
 
 لمعرفة كيف تتكامل الأجزاء، راجع [دليل المطوّرين](docs/aethyros/README.md) و[البنية المعمارية](docs/aethyros/ARCHITECTURE.md).
 
+---
+
 ### كيف يعمل
 
 </div>
@@ -175,6 +186,8 @@ cd packages/aethyros && uv run pytest -q tests
 | تطبيق macOS | `packages/desktop-native` | الواجهة الأصلية بـ SwiftUI. |
 | تطبيق Linux | `packages/desktop-linux` | واجهة الويب داخل نافذة Tauri، مع المضيف الذي يشغّل المحرّك والخدمة. |
 
+---
+
 ### المجتمع
 
 - Reddit: [r/aethyros](https://www.reddit.com/r/aethyros)
@@ -182,6 +195,8 @@ cd packages/aethyros && uv run pytest -q tests
 - الأعطال والأفكار: [Issues](https://github.com/mahmoud0x01/Aethyros/issues)
 
 نرحّب بالمساهمات؛ اقرأ أولًا [CONTRIBUTING.md](CONTRIBUTING.md). وللإبلاغ عن مشكلة أمنية راجع [SECURITY.md](SECURITY.md).
+
+---
 
 ### كن من أوائل المساهمين
 
@@ -197,6 +212,8 @@ cd packages/aethyros && uv run pytest -q tests
 </p>
 
 إذا كان Aethyros مفيدًا لك، فإن [نجمة على GitHub](https://github.com/mahmoud0x01/Aethyros) تساعد الآخرين على اكتشافه.
+
+---
 
 ### الترخيص
 

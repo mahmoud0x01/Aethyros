@@ -26,8 +26,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/comparison.svg" alt="Comparación animada. Con cualquier otro agente, tú notas el problema y orquestas el modelo. Con Aethyros, él nota el problema y orquesta el modelo, y la prueba que fallaba pasa a verde." width="900"><br>
-  <sub>Con cualquier otro agente, eres tú quien nota el problema y orquesta el modelo. Con Aethyros, lo hace él.</sub>
+  <a href="https://aethyros.com/#compare">
+    <img src="docs/assets/session-comparison.svg" alt="Un importador de CSV pierde los ceros iniciales de un identificador. Con cualquier otro agente, tú señalas el problema. Aethyros detecta el bucle, identifica la causa y guía al trabajador hasta que la prueba pasa." width="900">
+  </a>
 </p>
 
 [![Aethyros: el trabajador corrige un importador de CSV mientras Aethyros revisa su plan y aporta el detalle que se le escapó](docs/assets/hero.png)](https://aethyros.com)
@@ -47,6 +48,8 @@ llegue y guarda lo que la sesión enseñó para la siguiente.
 
 La idea central de Aethyros son **ocho inteligencias cognitivas**: su cerebro se construye sobre ellas y cada una despierta en el momento en que hace falta mientras el trabajador se ejecuta.
 
+---
+
 ### Ocho inteligencias cognitivas
 
 El cerebro de Aethyros se construye sobre ocho inteligencias cognitivas. Cada una despierta en el momento en que hace falta mientras el trabajador se ejecuta:
@@ -61,6 +64,8 @@ El cerebro de Aethyros se construye sobre ocho inteligencias cognitivas. Cada un
 | 6 | **Vigilancia epistémica** (Epistemic vigilance) | Contrasta las afirmaciones con la evidencia (resultados de herramientas, archivos) antes de que una respuesta llegue a ti. |
 | 7 | **Flexibilidad cognitiva** (Cognitive flexibility) | Cambia de enfoque cuando el actual deja de funcionar. |
 | 8 | **Metarrazonamiento** (Metareasoning) | Decide qué merece la pena pensar: prioridades, y cuánto tiempo y cuántos tokens gastar. |
+
+---
 
 ### Funciones
 
@@ -83,6 +88,8 @@ El cerebro de Aethyros se construye sobre ocho inteligencias cognitivas. Cada un
 - **Adjuntos**: arrastra o pega archivos, carpetas e imágenes en la barra de mensajes.
 - **Primero local**: todo se ejecuta en `127.0.0.1` con un PostgreSQL integrado; tus datos se quedan en `~/.aethyros`.
 
+---
+
 ### Instalación
 
 **macOS** (macOS 26 o posterior, Intel; funciona en Apple silicon mediante Rosetta 2): descarga `Aethyros-1.0.0-macOS-x64.zip` desde la página de [Releases](https://github.com/mahmoud0x01/Aethyros/releases), descomprímelo y mueve `Aethyros.app` a Aplicaciones. La app aún no está notarizada, así que macOS la bloquea en el primer inicio: abre **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente** (Open Anyway), o ejecuta:
@@ -101,6 +108,8 @@ Cada release incluye adjunto un archivo `SHA256SUMS` para verificar tu descarga.
 
 En el primer inicio, abre **Settings** (Ajustes), conecta un proveedor con su clave de API y elige un modelo en la parte
 superior de la ventana.
+
+---
 
 ### Compilar desde el código fuente
 
@@ -135,6 +144,8 @@ cd packages/aethyros && uv run pytest -q tests
 Consulta la [guía para desarrolladores](docs/aethyros/README.md) y la [arquitectura](docs/aethyros/ARCHITECTURE.md)
 para ver cómo encajan las piezas.
 
+---
+
 ### Cómo funciona
 
 ```
@@ -152,6 +163,8 @@ para ver cómo encajan las piezas.
 | App de macOS | `packages/desktop-native` | La interfaz nativa en SwiftUI. |
 | App de Linux | `packages/desktop-linux` | La interfaz web en una ventana de Tauri, con el anfitrión que inicia el motor y el servicio. |
 
+---
+
 ### Comunidad
 
 - Reddit: [r/aethyros](https://www.reddit.com/r/aethyros)
@@ -160,6 +173,8 @@ para ver cómo encajan las piezas.
 
 Las contribuciones son bienvenidas; lee primero [CONTRIBUTING.md](CONTRIBUTING.md). Para informar de un problema de
 seguridad, consulta [SECURITY.md](SECURITY.md).
+
+---
 
 ### Sé un contribuidor temprano
 
@@ -175,6 +190,8 @@ Los primeros contribuidores aparecen aquí:
 </p>
 
 Si Aethyros te resulta útil, una [estrella en GitHub](https://github.com/mahmoud0x01/Aethyros) ayuda a que otros lo encuentren.
+
+---
 
 ### Licencia
 

@@ -26,8 +26,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/comparison.svg" alt="动画对比：使用其他智能体时，由你发现问题并指挥模型；使用 Aethyros 时，由它发现问题并指挥模型，失败的测试随之变绿。" width="900"><br>
-  <sub>使用其他智能体时，发现问题并指挥模型的是你；使用 Aethyros 时，这件事由它来做。</sub>
+  <a href="https://aethyros.com/#compare">
+    <img src="docs/assets/session-comparison.svg" alt="CSV 导入器丢失了标识符的前导零。使用其他智能体时，需要你指出问题。Aethyros 会发现重复尝试，找出原因并指导工作者，直至测试通过。" width="900">
+  </a>
 </p>
 
 [![Aethyros：工作者修复 CSV 导入器，Aethyros 审阅其计划并补上它遗漏的关键细节](docs/assets/hero.png)](https://aethyros.com)
@@ -46,6 +47,8 @@ Aethyros 在你的电脑上运行两个模型。**工作者（worker）** 使用
 
 Aethyros 的核心理念是**八种认知智能**：它的大脑建立在这八种智能之上，每一种都会在工作者运行时被需要的那一刻唤醒。
 
+---
+
 ### 八种认知智能
 
 Aethyros 的大脑建立在八种认知智能之上。工作者运行时，每一种都会在需要的那一刻被唤醒：
@@ -60,6 +63,8 @@ Aethyros 的大脑建立在八种认知智能之上。工作者运行时，每�
 | 6 | **认知警觉** (Epistemic vigilance) | 在答案交到你手上之前，用证据（工具结果、文件）核对其中的论断。 |
 | 7 | **认知灵活性** (Cognitive flexibility) | 当前做法行不通时，改变思路。 |
 | 8 | **元推理** (Metareasoning) | 决定什么值得思考：优先级，以及投入多少时间和多少 token。 |
+
+---
 
 ### 功能
 
@@ -76,6 +81,8 @@ Aethyros 的大脑建立在八种认知智能之上。工作者运行时，每�
 - **任意模型**：用 API 密钥连接服务商，或添加任何兼容 OpenAI 的接口。在服务商支持时，可为每个模型选择推理强度。
 - **附件**：可将文件、文件夹和图片拖放或粘贴到输入栏。
 - **本地优先**：所有服务都运行在 `127.0.0.1`，使用内嵌的 PostgreSQL；你的数据保存在 `~/.aethyros`。
+
+---
 
 ### 安装
 
@@ -94,6 +101,8 @@ chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
 每个发布版本都附带 `SHA256SUMS` 文件，可用来校验下载内容。
 
 首次启动时，打开 **设置（Settings）**，用 API 密钥连接一个服务商，然后在窗口顶部选择模型。
+
+---
 
 ### 从源码构建
 
@@ -127,6 +136,8 @@ cd packages/aethyros && uv run pytest -q tests
 
 各部分如何协同，请参阅 [开发者指南](docs/aethyros/README.md) 与 [架构说明](docs/aethyros/ARCHITECTURE.md)。
 
+---
+
 ### 工作原理
 
 ```
@@ -144,6 +155,8 @@ cd packages/aethyros && uv run pytest -q tests
 | macOS 应用 | `packages/desktop-native` | 原生 SwiftUI 界面。 |
 | Linux 应用 | `packages/desktop-linux` | 运行在 Tauri 窗口中的网页界面，以及启动引擎和服务的宿主程序。 |
 
+---
+
 ### 社区
 
 - Reddit：[r/aethyros](https://www.reddit.com/r/aethyros)
@@ -151,6 +164,8 @@ cd packages/aethyros && uv run pytest -q tests
 - 问题与建议：[Issues](https://github.com/mahmoud0x01/Aethyros/issues)
 
 欢迎贡献，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。如需报告安全问题，请参阅 [SECURITY.md](SECURITY.md)。
+
+---
 
 ### 成为早期贡献者
 
@@ -166,6 +181,8 @@ Aethyros 已发布 1.0，现在加入的人会影响它的走向。有两种方�
 </p>
 
 如果 Aethyros 对你有用，欢迎在 [GitHub 上点一个 star](https://github.com/mahmoud0x01/Aethyros)，让更多人发现它。
+
+---
 
 ### 许可证
 
