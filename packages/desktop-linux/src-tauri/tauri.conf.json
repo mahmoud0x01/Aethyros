@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Aethyros",
+  "version": "1.0.0",
+  "identifier": "com.aethyros.app",
+  "build": {
+    "frontendDist": "../splash"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Aethyros",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "backgroundColor": "#0E0F11",
+        "center": true,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "appimage"
+    ],
+    "category": "Development",
+    "shortDescription": "Aethyros: a supervised AI agent",
+    "longDescription": "Aethyros runs a worker agent on your machine while its brain watches in the background, steps in when it should, and remembers what each session teaches.",
+    "copyright": "\u00a9 2026 Aethyros",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../build/resources/": "resources/"
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}

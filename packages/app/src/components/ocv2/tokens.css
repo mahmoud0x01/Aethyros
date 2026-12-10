@@ -1,0 +1,133 @@
+/* Opencode Fork v2 design tokens — scoped to the .ocv2 root class.
+   Single source of the v2 palette + scope; W3b/c/d consume this contract. */
+
+.ocv2 {
+  --v2-bg: #ecebf5;
+  --v2-pn: #ffffffd9;
+  --v2-p2: #f4f3fb;
+  --v2-ink: #15132b;
+  --v2-mut: #6a6786;
+  --v2-ln: #15132b14;
+  --v2-ac: #4f46ff;
+  --v2-as: #4f46ff1a;
+  --v2-ok: #12a67a;
+  --v2-wn: #c98400;
+  --v2-er: #e5484d;
+  --v2-pink: #ff5d73;
+  --v2-sh: 0 12px 40px #4f46ff14;
+
+  --v2-font-sans: "Geist", system-ui, sans-serif;
+  --v2-font-mono: "Geist Mono", ui-monospace, monospace;
+  --v2-font-display: "Bricolage Grotesque", "Geist", sans-serif;
+
+  /* the app typesets body text via --font-family-text and code via
+     --font-family-mono; bind them to the v2 stacks inside the scope. */
+  --font-family-text: var(--v2-font-sans);
+  --font-family-mono: var(--v2-font-mono);
+  --font-family-sans: var(--v2-font-sans);
+
+  font-family: var(--v2-font-sans);
+  background:
+    radial-gradient(55% 45% at 72% -8%, var(--v2-as), transparent),
+    radial-gradient(40% 40% at 0% 100%, #ff5d7322, transparent),
+    var(--v2-bg);
+  color: var(--v2-ink);
+}
+
+.ocv2 code {
+  font: 12px var(--v2-font-mono);
+  background: var(--v2-as);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.ocv2 :focus-visible {
+  outline: 2px solid var(--v2-ac);
+  outline-offset: 2px;
+}
+
+.ocv2 h1,
+.ocv2 h2 {
+  font-family: var(--v2-font-display);
+}
+
+/* Dark mode: the theme context resolves "system" to "dark"/"light" before
+   writing data-color-scheme, so the dark selector covers system-follows-dark.
+   The prefers-color-scheme block below additionally covers a future scheme
+   value of "system" being written to the attribute. */
+[data-color-scheme="dark"] .ocv2 {
+  --v2-bg: #0c0a1a;
+  --v2-pn: #16132bcc;
+  --v2-p2: #1e1a3b;
+  --v2-ink: #ebe9ff;
+  --v2-mut: #8f8bb0;
+  --v2-ln: #ffffff14;
+  --v2-ac: #8a85ff;
+  --v2-as: #8a85ff26;
+  --v2-ok: #3ddbab;
+  --v2-wn: #f5b83d;
+  --v2-er: #ff7b80;
+  --v2-pink: #ff5d73;
+  --v2-sh: 0 12px 40px #0006;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-color-scheme="system"] .ocv2 {
+    --v2-bg: #0c0a1a;
+    --v2-pn: #16132bcc;
+    --v2-p2: #1e1a3b;
+    --v2-ink: #ebe9ff;
+    --v2-mut: #8f8bb0;
+    --v2-ln: #ffffff14;
+    --v2-ac: #8a85ff;
+    --v2-as: #8a85ff26;
+    --v2-ok: #3ddbab;
+    --v2-wn: #f5b83d;
+    --v2-er: #ff7b80;
+    --v2-pink: #ff5d73;
+    --v2-sh: 0 12px 40px #0006;
+  }
+}
+
+/* Shared keyframes for later v2 packages (names mandatory). */
+@keyframes ocv2-pl {
+  0% {
+    box-shadow: 0 0 0 0 var(--v2-ac);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@keyframes ocv2-hb {
+  50% {
+    transform: scaleY(0.25);
+  }
+}
+
+@keyframes ocv2-sn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes ocv2-sh {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ocv2-bl {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocv2 *,
+  .ocv2 *::before,
+  .ocv2 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

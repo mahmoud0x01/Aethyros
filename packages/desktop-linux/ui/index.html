@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aethyros</title>
+  <link rel="icon" href="/ui/icon.png" type="image/png">
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/ui/icon.png" alt="" class="brand-mark">
+        <span class="wordmark">AETHYROS</span>
+      </div>
+      <button id="new-chat" class="btn-new" title="New chat (Ctrl+N)"><span>＋</span> New chat <kbd>Ctrl N</kbd></button>
+      <div class="side-label">Chats</div>
+      <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
+      <button id="status" class="status" aria-haspopup="dialog">
+        <span class="dot"></span>
+        <span class="status-text"><b>Aethyros</b><small>Starting…</small></span>
+      </button>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="model-button" class="model-button" aria-haspopup="listbox">
+          <span class="provider-dot"></span><span id="model-label">Choose a model</span><span class="chev">⌄</span>
+        </button>
+        <div class="top-actions">
+          <button id="theme-toggle" class="icon-btn" title="Toggle appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+          <button id="open-settings" class="icon-btn" title="Settings (Ctrl+,)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <button id="toggle-panel" class="icon-btn" title="Show or hide the Aethyros panel"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+        </div>
+      </header>
+
+      <section id="thread" class="thread" aria-live="polite"></section>
+
+      <footer class="dock">
+        <div id="attachments" class="attachments"></div>
+        <div class="composer">
+          <div class="composer-row to-row">
+            <span class="to-label">To</span>
+            <div class="seg small" id="address">
+              <button data-value="worker" class="on">Worker</button>
+              <button data-value="aethyros">Aethyros</button>
+            </div>
+            <span id="address-hint" class="hint">Aethyros watches in the background</span>
+          </div>
+          <textarea id="input" rows="1" placeholder="Give the worker a task…" aria-label="Message"></textarea>
+          <div class="composer-row">
+            <div class="seg" id="strategy">
+              <button data-value="aethyros" class="on">Aethyros</button>
+              <button data-value="direct">Direct</button>
+            </div>
+            <span id="strategy-hint" class="hint">Aethyros supervises, remembers and learns</span>
+            <span class="grow"></span>
+            <button id="permission-mode" class="mode-pill" title="Permission mode">🛡 Ask</button>
+            <button id="context-gauge" class="gauge" title="Context" aria-label="Context"><span></span></button>
+            <label class="icon-btn attach" title="Attach files"><svg viewBox="0 0 24 24"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5"/></svg><input id="file-input" type="file" multiple hidden></label>
+            <select id="variant" class="variant" title="Reasoning level"></select>
+            <button id="send" class="send" title="Send (Enter)">↑</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <aside id="panel" class="panel">
+      <div class="tabs">
+        <button data-tab="aethyros" class="on">Aethyros</button>
+        <button data-tab="memory">Memory</button>
+      </div>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+  </div>
+
+  <div id="popover-root"></div>
+  <dialog id="settings" class="dialog"></dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="/ui/app.js"></script>
+</body>
+</html>

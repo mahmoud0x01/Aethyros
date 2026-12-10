@@ -1,0 +1,685 @@
+/* Native thread presentation; state and virtual row ownership stay in the timeline. */
+body.ocv2 {
+  --bg: #f6f5fc;
+  --surf: #fff;
+  --surf2: #f1efff;
+  --ink: #1c1b33;
+  --mute: #6d6c88;
+  --line: #e3e0f5;
+  --a: #5b4cf0;
+  --b: #a25cf6;
+  --ok: #12a150;
+  --okbg: #e5f7ed;
+  --delbg: #fdecee;
+  --del: #d1344a;
+  --white: #fff;
+  --clear: transparent;
+  --sh: 0 12px 32px -14px color-mix(in srgb, var(--a) 35%, var(--clear));
+  --g: 64px;
+  --thread-width: 1000px;
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --v2-bg: var(--bg);
+  --v2-pn: var(--surf);
+  --v2-p2: var(--surf2);
+  --v2-ink: var(--ink);
+  --v2-mut: var(--mute);
+  --v2-ln: var(--line);
+  --v2-ac: var(--a);
+  --v2-ok: var(--ok);
+  --v2-er: var(--del);
+  --v2-as: color-mix(in srgb, var(--a) 14%, var(--clear));
+  --v2-sh: var(--sh);
+  --v2-font-sans: var(--sans);
+  --v2-font-mono: var(--mono);
+  --v2-font-display: var(--sans);
+  --font-family-sans: var(--sans);
+  --font-family-text: var(--sans);
+  --font-family-mono: var(--mono);
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.6 var(--sans);
+}
+[data-color-scheme="dark"] body.ocv2 {
+  --bg: #0d0c19;
+  --surf: #151428;
+  --surf2: #1d1b38;
+  --ink: #ecebff;
+  --mute: #9391b3;
+  --line: #2a2850;
+  --a: #8479ff;
+  --b: #c08bff;
+  --ok: #4ade80;
+  --okbg: #10301f;
+  --delbg: #3a1520;
+  --del: #ff7a8e;
+  --sh: 0 12px 32px -14px color-mix(in srgb, var(--bg) 95%, var(--clear));
+}
+body.ocv2 [data-ocv2-panel] {
+  background: var(--bg);
+  box-shadow: none;
+}
+body.ocv2 [data-timeline-virtual-content] {
+  width: calc(100% - 48px) !important;
+  max-width: var(--thread-width);
+  margin: 0 auto;
+}
+body.ocv2 [data-timeline-virtual-content]::before,
+body.ocv2 [data-timeline-row] > [data-component="session-turn"]::before {
+  display: none;
+}
+body.ocv2 [data-timeline-key] {
+  left: 0 !important;
+  width: 100% !important;
+}
+body.ocv2 [data-index] {
+  padding-bottom: 26px;
+  padding-right: 24px;
+}
+body.ocv2 [data-index]:has([data-timeline-row="TurnGap"]) {
+  padding-bottom: 0;
+}
+body.ocv2 .thread-rail {
+  position: absolute;
+  left: calc(var(--g) + 27px);
+  top: 50px;
+  bottom: 0;
+  width: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(var(--a), var(--b) calc(100% - 140px), var(--clear));
+}
+body.ocv2 .thread-rail i {
+  position: absolute;
+  left: -1px;
+  width: 4px;
+  height: 130px;
+  opacity: 0.55;
+  background: linear-gradient(var(--clear), var(--b), var(--white), var(--clear));
+  animation: thread-rail-pulse 3.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes thread-rail-pulse {
+  from {
+    transform: translateY(-130px);
+  }
+  to {
+    transform: translateY(var(--rail-run));
+  }
+}
+body.ocv2 .ev {
+  display: grid;
+  grid-template-columns: var(--g) 28px minmax(0, 1fr);
+  column-gap: 14px;
+  position: relative;
+  font: 15px/1.6 var(--sans);
+  color: var(--ink);
+}
+body.ocv2 .ev .t {
+  grid-column: 1;
+  font: 11.5px/1.35 var(--sans);
+  color: var(--mute);
+  text-align: right;
+  padding-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+body.ocv2 .t b {
+  display: block;
+  font-weight: 500;
+  opacity: 0.7;
+}
+body.ocv2 .ev .n {
+  grid-column: 2;
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surf);
+  color: var(--a);
+  box-shadow: 0 0 0 5px var(--bg);
+  flex: none;
+}
+body.ocv2 .n svg,
+body.ocv2 .ocv2-thread-theme svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.ocv2 .ev .n.user {
+  background: var(--a);
+  color: var(--white);
+}
+body.ocv2 .ev .n.assistant {
+  background: linear-gradient(135deg, var(--a), var(--b));
+  color: var(--white);
+  box-shadow:
+    0 0 0 5px var(--bg),
+    0 8px 20px -4px var(--a);
+}
+body.ocv2 .ev .n.work {
+  border: 2px solid var(--line);
+}
+body.ocv2 .ev .n.live {
+  background: var(--surf);
+  border: 2px solid var(--a);
+}
+body.ocv2 .n.live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--a);
+}
+body.ocv2 .n.live::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--a);
+  animation: thread-live-ripple 1.8s ease-out infinite;
+}
+@keyframes thread-live-ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+body.ocv2 .ev > .thread-content {
+  grid-column: 3;
+  min-width: 0;
+}
+body.ocv2 .thread-content > [data-slot="session-turn-message-container"] {
+  padding: 0 !important;
+}
+body.ocv2 [data-component="user-message"] {
+  align-items: flex-start;
+}
+body.ocv2 [data-component="user-message"] [data-slot="user-message-body"] {
+  justify-self: start;
+  align-self: flex-start;
+  margin-inline-start: 0 !important;
+  max-width: min(100%, 560px);
+  padding: 11px 16px;
+  background: var(--surf2) !important;
+  border: 1px solid var(--line);
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: none;
+  font-weight: 500;
+}
+body.ocv2 [data-slot="user-message-text"] {
+  font: 500 15px/1.6 var(--sans);
+  color: var(--ink);
+}
+body.ocv2 [data-slot="user-message-attachments"],
+body.ocv2 [data-slot="user-message-copy-wrapper"] {
+  margin-inline-start: 0;
+  align-self: flex-start;
+  justify-content: flex-start;
+}
+body.ocv2 [data-slot="user-message-copy-wrapper"] {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}
+body.ocv2 .w > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 4px 0;
+  color: var(--mute);
+  font: 13.5px/1.6 var(--sans);
+  flex-wrap: wrap;
+}
+body.ocv2 .w > summary::-webkit-details-marker,
+body.ocv2 .thread-step-output > summary::-webkit-details-marker {
+  display: none;
+}
+body.ocv2 .w > summary b {
+  color: var(--ink);
+  font-weight: 600;
+}
+body.ocv2 .w .pill {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--surf2);
+  font: 12px/1.6 var(--sans);
+}
+body.ocv2 .w .chev {
+  flex: none;
+}
+body.ocv2 .w[open] > summary .chev {
+  transform: rotate(180deg);
+}
+body.ocv2 .steps {
+  margin: 8px 0 0 10px;
+  padding-left: 20px;
+  border-left: 2px dashed var(--line);
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+body.ocv2 .st {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font: 13.5px/1.6 var(--sans);
+  color: var(--mute);
+  min-width: 0;
+}
+body.ocv2 .st::before {
+  content: "";
+  position: absolute;
+  left: -23px;
+  top: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surf);
+  border: 2px solid var(--a);
+  box-sizing: border-box;
+}
+body.ocv2 .st.ok::before {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+body.ocv2 .k {
+  padding: 1px 9px;
+  border-radius: 7px;
+  background: var(--surf2);
+  color: var(--a);
+  font: 600 12px/1.6 var(--sans);
+}
+body.ocv2 .st code {
+  font: 12.5px/1.6 var(--mono);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surf2);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+body.ocv2 .thread-special,
+body.ocv2 .thread-step-output {
+  width: 100%;
+  min-width: 0;
+}
+body.ocv2 .thread-step-output > summary {
+  list-style: none;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  cursor: pointer;
+}
+body.ocv2 .thread-step-result {
+  overflow-wrap: anywhere;
+}
+body.ocv2 .thread-step-output [data-component="tool-part-wrapper"] {
+  margin-top: 8px;
+}
+body.ocv2 .d {
+  width: 100%;
+  margin-top: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: auto;
+  font: 12px/1.7 var(--mono);
+  color: var(--ink);
+}
+body.ocv2 .d div {
+  padding: 0 12px;
+  white-space: pre;
+}
+body.ocv2 .d .p {
+  background: var(--okbg);
+}
+body.ocv2 .d .m {
+  background: var(--delbg);
+}
+body.ocv2 .plus {
+  color: var(--ok);
+  font-weight: 600;
+}
+body.ocv2 .minus {
+  color: var(--del);
+  font-weight: 600;
+}
+body.ocv2 [data-component="text-part"] [data-component="markdown"] {
+  font: 15px/1.6 var(--sans);
+  color: var(--ink);
+}
+body.ocv2 [data-component="text-part"] li::marker {
+  color: var(--a);
+}
+body.ocv2 [data-component="text-part"] code:not(pre code) {
+  font: 12.5px var(--mono);
+  background: var(--surf2);
+  color: var(--ink);
+}
+body.ocv2 [data-slot="text-part-copy-wrapper"] {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  opacity: 0;
+  color: var(--mute);
+  font: 12px/1.6 var(--sans);
+  transition: none;
+  min-height: 24px;
+}
+body.ocv2 .ev:hover [data-slot="text-part-copy-wrapper"],
+body.ocv2 .ev:focus-within [data-slot="text-part-copy-wrapper"] {
+  opacity: 1;
+}
+body.ocv2 .thread-retry {
+  padding: 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+body.ocv2 .thread-retry:hover {
+  background: var(--surf2);
+  color: var(--a);
+}
+body.ocv2 .thread-retry:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+body.ocv2 .ev[data-kind="live"] .thread-content {
+  background: linear-gradient(90deg, var(--mute) 30%, var(--a), var(--mute) 70%) 0 0/250% 100%;
+  background-clip: text;
+  color: var(--clear);
+  animation: thread-live-shimmer 2.2s linear infinite;
+  font: 13.5px/1.6 var(--sans);
+  padding-top: 3px;
+}
+body.ocv2 .ev[data-kind="live"] .thread-content * {
+  color: inherit;
+  background: none;
+}
+@keyframes thread-live-shimmer {
+  to {
+    background-position: -250% 0;
+  }
+}
+body.ocv2 [data-component="session-prompt-dock"] {
+  width: calc(100% - 48px);
+  max-width: var(--thread-width);
+  margin: 6px auto 18px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--clear);
+  border-radius: 20px;
+  background:
+    linear-gradient(var(--surf), var(--surf)) padding-box,
+    linear-gradient(var(--line), var(--line)) border-box;
+  box-shadow: var(--sh);
+}
+body.ocv2 [data-component="session-prompt-dock"]:focus-within {
+  background:
+    linear-gradient(var(--surf), var(--surf)) padding-box,
+    linear-gradient(120deg, var(--a), var(--b)) border-box;
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--a) 14%, var(--clear)),
+    var(--sh);
+}
+body.ocv2 [data-component="prompt-input"] {
+  padding: 0 0 10px;
+  min-height: 46px;
+  font: 15px/1.6 var(--sans);
+}
+body.ocv2 [data-component="prompt-input-v2"] [data-component="menu-v2-trigger"],
+body.ocv2 [data-action="prompt-model"],
+body.ocv2 [data-action="prompt-attach"] {
+  padding: 6px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px;
+  background: var(--surf) !important;
+  color: var(--ink);
+  font: 13px/1.6 var(--sans);
+  min-height: 34px;
+}
+body.ocv2 [data-slot="prompt-toolbar"] {
+  gap: 8px !important;
+  align-items: center !important;
+}
+body.ocv2 [data-slot="prompt-toolbar"] > [data-slot="prompt-controls"] {
+  flex: 1 1 auto !important;
+}
+body.ocv2 [data-slot="prompt-toolbar"] > [data-slot="prompt-actions"] {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+body.ocv2 [data-action="prompt-submit"] {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  color: var(--white) !important;
+  background: linear-gradient(135deg, var(--a), var(--b)) !important;
+  box-shadow: 0 8px 18px -6px var(--a);
+}
+body.ocv2 .ocv2-status-row {
+  gap: 8px 16px;
+  margin-top: 10px;
+  color: var(--mute);
+  font: 12px/1.6 var(--sans);
+}
+body.ocv2 .ocv2-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+body.ocv2 .ocv2-usage-meter {
+  width: 46px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+body.ocv2 .ocv2-usage-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--a), var(--b));
+}
+body.ocv2 .ocv2-context-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+body.ocv2 .ocv2-context-ring {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--a) 0 var(--context-used), var(--line) 0);
+  mask: radial-gradient(farthest-side, var(--clear) calc(100% - 3.5px), var(--white) 0);
+}
+body.ocv2 .ocv2-thread-theme {
+  padding: 7px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surf);
+  color: var(--mute);
+}
+body.ocv2 .ocv2-thread-theme:hover {
+  border-color: var(--a);
+  color: var(--a);
+}
+body.ocv2 *,
+body.ocv2 *::before,
+body.ocv2 *::after {
+  animation: none !important;
+}
+body.ocv2 .thread-rail i {
+  animation: thread-rail-pulse 3.8s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+}
+body.ocv2 .n.live::after {
+  animation: thread-live-ripple 1.8s ease-out infinite !important;
+}
+body.ocv2 .ev[data-kind="live"] .thread-content {
+  animation: thread-live-shimmer 2.2s linear infinite !important;
+}
+/* Suppress earlier ambient effects: only rail pulse, live ripple and live shimmer remain. */
+body.ocv2
+  :is(
+    .ocv2-hb,
+    .ocv2-hb *,
+    [data-component="text-shimmer"],
+    [data-component="text-reveal"],
+    [data-component="task-tool-card"] *,
+    [data-slot="task-live-preview"] *
+  ) {
+  animation: none !important;
+}
+body.ocv2 .ocv2-hb {
+  display: none;
+}
+body.ocv2 .ocv2-brand,
+body.ocv2 .ocv2-brand b,
+body.ocv2 [data-component="ocv2-disposition-card"] header,
+body.ocv2 [data-component="researcher-summary"] header,
+body.ocv2 .ocv2-status-row b {
+  font-family: var(--sans);
+}
+@media (max-width: 720px) {
+  body.ocv2 {
+    --g: 0px;
+  }
+  body.ocv2 .ev .t {
+    display: none;
+  }
+  body.ocv2 [data-timeline-virtual-content] {
+    width: 100% !important;
+  }
+  body.ocv2 [data-index] {
+    padding-right: 14px;
+  }
+  body.ocv2 .ocv2-file-search,
+  body.ocv2 .ocv2-header-tabs,
+  body.ocv2 #ocv2-session-heading .session-review-v2-open-in-app,
+  body.ocv2 #ocv2-session-heading .thread-header-secondary,
+  body.ocv2 #ocv2-session-heading .ocv2-chip {
+    display: none;
+  }
+  body.ocv2 #ocv2-session-heading {
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  body.ocv2 [data-component="session-prompt-dock"] {
+    width: calc(100% - 24px);
+    margin: 4px auto 12px;
+    padding: 14px 16px 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.ocv2 .thread-rail i,
+  body.ocv2 .n.live::after,
+  body.ocv2 .ev[data-kind="live"] .thread-content {
+    animation: none !important;
+  }
+  body.ocv2 .ev[data-kind="live"] .thread-content {
+    color: var(--mute);
+    background: none;
+  }
+}
+
+body.ocv2 .t,
+body.ocv2 .w > summary,
+body.ocv2 .ocv2-chrome-button,
+body.ocv2 .ocv2-seg,
+body.ocv2 .ocv2-status-row,
+body.ocv2 [data-component="session-prompt-dock"] button {
+  font-family: var(--sans);
+}
+
+/* One measure for prose and composer, preserving the node/time grid. */
+body.ocv2 [data-component="text-part"] [data-slot="text-part-body"] {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.ocv2 form[data-component="prompt-input-v2"],
+body.ocv2 [data-slot="prompt-controls"],
+body.ocv2 [data-slot="prompt-actions"] {
+  min-width: 0;
+  max-width: 100%;
+}
+body.ocv2 [data-component="prompt-input"] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  max-height: min(240px, 28dvh);
+  padding: 12px 4px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+body.ocv2 [data-component="prompt-input"] + div {
+  padding: 12px 4px 0;
+  overflow-wrap: anywhere;
+}
+body.ocv2 [data-component="prompt-input"] [data-mention] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.ocv2 [data-component="dock-prompt"] {
+  max-height: min(60dvh, calc(100dvh - 220px));
+  min-height: 0;
+}
+body.ocv2 [data-component="dock-prompt"] > [data-dock-surface="shell"] {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+body.ocv2 [data-slot="permission-header"],
+body.ocv2 [data-slot="permission-footer"] {
+  flex-shrink: 0;
+}
+body.ocv2 [data-slot="permission-content"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-height: 0;
+}
+body.ocv2 [data-slot="permission-patterns"] {
+  overflow: visible;
+  min-width: 0;
+}
+body.ocv2 [data-slot="permission-patterns"] code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+body.ocv2 [data-slot="permission-footer-actions"] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+body.ocv2 [data-slot="permission-patterns"]:focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}

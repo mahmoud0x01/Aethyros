@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=OpenCode Fork (submodel)
+Exec=opencode-fork %U
+Terminal=false
+Type=Application
+Icon=ai.opencode.fork
+StartupWMClass=ai.opencode.fork
+Comment=Open source AI coding agent (fork with subagent model picker)
+Categories=Development;

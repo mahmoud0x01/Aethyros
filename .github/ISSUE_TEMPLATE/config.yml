@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Community on Reddit
+    url: https://www.reddit.com/r/aethyros
+    about: Questions, help, and discussion.
+  - name: Website
+    url: https://aethyros.com
+    about: What Aethyros is, and downloads.

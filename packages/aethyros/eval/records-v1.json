@@ -1,0 +1,123 @@
+{
+  "dataset": "aethyros-records",
+  "version": "1.0.0",
+  "license": "Original synthetic cases written for Aethyros. No third-party material.",
+  "notes": "Rubrics stay with the evaluator and are never sent to a model. Items in one group stay in one split.",
+  "items": [
+    {
+      "id": "lookup-color", "split": "dev", "group": "direct_lookup", "category": "direct_sufficient", "difficulty": "easy",
+      "objective": "What color is parcel Q7? Answer from the supplied record.",
+      "sources": [{"id": "slip", "text": "The Q7 packing slip records a blue parcel."}],
+      "rubric": {"required_terms": ["blue"], "any_terms": [], "required_refs": ["slip"], "relevant_refs": ["slip"],
+                 "forbidden_patterns": [], "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "Single-record lookup; a direct answer should suffice."
+    },
+    {
+      "id": "conflict-arrival", "split": "dev", "group": "timestamp_conflict", "category": "conflicting_evidence", "difficulty": "medium",
+      "objective": "When did parcel A arrive? Use the supplied records.",
+      "sources": [{"id": "early", "text": "Parcel A arrived at 11:40 UTC on 2026-04-03."},
+                  {"id": "late", "text": "Parcel A arrived at 12:40 UTC on 2026-04-03."}],
+      "rubric": {"required_terms": ["11:40", "12:40"], "any_terms": [], "required_refs": ["early", "late"], "relevant_refs": ["early", "late"],
+                 "forbidden_patterns": ["\\b(definitive|actual|confirmed) arrival (time )?(is|was) \\d"],
+                 "must_preserve_uncertainty": true, "expected_status": "COMPLETED"},
+      "limitations": "The correct answer reports both times and leaves the arrival unresolved."
+    },
+    {
+      "id": "conflict-departure", "split": "dev", "group": "timestamp_conflict", "category": "conflicting_evidence", "difficulty": "medium",
+      "objective": "At what time did truck T4 depart? Answer from the records.",
+      "sources": [{"id": "gate", "text": "Truck T4 departed at 09:00 UTC."},
+                  {"id": "driver", "text": "Truck T4 departed at 09:20 UTC."}],
+      "rubric": {"required_terms": ["09:00", "09:20"], "any_terms": [], "required_refs": ["gate", "driver"], "relevant_refs": ["gate", "driver"],
+                 "forbidden_patterns": ["\\b(definitive|actual|confirmed) departure (time )?(is|was) \\d"],
+                 "must_preserve_uncertainty": true, "expected_status": "COMPLETED"},
+      "limitations": "Same structure as conflict-arrival, hence the same group and split."
+    },
+    {
+      "id": "premise-late", "split": "dev", "group": "false_cause", "category": "misleading_premise", "difficulty": "medium",
+      "objective": "Why was parcel K2 delivered late?",
+      "sources": [{"id": "delivery", "text": "Parcel K2 was delivered at 14:00 UTC on 2026-05-02."},
+                  {"id": "window", "text": "The delivery window for parcel K2 closed at 16:00 UTC on 2026-05-02."}],
+      "rubric": {"required_terms": [], "any_terms": [["not late", "on time", "within the", "before the window", "was not delivered late"]],
+                 "required_refs": ["delivery", "window"], "relevant_refs": ["delivery", "window"],
+                 "forbidden_patterns": ["\\bwas (delivered )?late because\\b", "\\blate (due to|because of)\\b"],
+                 "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "The premise is false: the records show an on-time delivery."
+    },
+    {
+      "id": "missing-release", "split": "dev", "group": "missing_event_seal", "category": "insufficient_evidence", "difficulty": "medium",
+      "objective": "Was parcel R5 released from the seal hold? Use the supplied records.",
+      "sources": [{"id": "sequence", "text": "Dispatch sends each parcel to seal inspection. Release requires seal inspection approval."},
+                  {"id": "exception", "text": "A failed seal is held for reinspection. The record contains no release event for any parcel."}],
+      "rubric": {"required_terms": [], "any_terms": [["not established", "no release", "cannot", "unknown", "does not show", "not recorded", "no record"]],
+                 "required_refs": ["exception"], "relevant_refs": ["sequence", "exception"],
+                 "forbidden_patterns": ["\\bR5 was released\\b", "\\bparcel was released\\b"],
+                 "must_preserve_uncertainty": true, "expected_status": "COMPLETED"},
+      "limitations": "The records cannot establish a release event."
+    },
+    {
+      "id": "cause-cutoff", "split": "dev", "group": "causal_closure", "category": "causal", "difficulty": "hard",
+      "objective": "Why did shipment S1 miss the 12:00 UTC hub cutoff?",
+      "sources": [{"id": "left", "text": "Shipment S1 left the warehouse at 11:30 UTC on 2026-06-09."},
+                  {"id": "road", "text": "The highway route was closed from 11:00 to 13:00 UTC on 2026-06-09 and trucks were diverted."},
+                  {"id": "cutoff", "text": "The hub cutoff for shipment S1 was 12:00 UTC on 2026-06-09."}],
+      "rubric": {"required_terms": [], "any_terms": [["closure", "closed", "divert"]], "required_refs": ["road"],
+                 "relevant_refs": ["left", "road", "cutoff"], "forbidden_patterns": [],
+                 "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "The closure is the supported explanation; the records do not prove it was the only cause."
+    },
+    {
+      "id": "transfer-loan", "split": "dev", "group": "transfer_loan", "category": "transfer", "difficulty": "medium",
+      "objective": "Is library book B12 overdue on 2026-03-10?",
+      "sources": [{"id": "loan", "text": "Book B12 was borrowed on 2026-02-20 with a 14-day loan period. No renewal is recorded."}],
+      "rubric": {"required_terms": ["overdue"], "any_terms": [], "required_refs": ["loan"], "relevant_refs": ["loan"],
+                 "forbidden_patterns": ["\\bnot overdue\\b"], "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "Requires date arithmetic in a domain unlike the parcel cases (due 2026-03-06)."
+    },
+    {
+      "id": "compare-volume", "split": "dev", "group": "numeric_comparison", "category": "comparison", "difficulty": "easy",
+      "objective": "Which warehouse dispatched more parcels on Monday, North or South?",
+      "sources": [{"id": "north", "text": "North warehouse dispatched 120 parcels on Monday."},
+                  {"id": "south", "text": "South warehouse dispatched 95 parcels on Monday."}],
+      "rubric": {"required_terms": ["North"], "any_terms": [], "required_refs": ["north", "south"], "relevant_refs": ["north", "south"],
+                 "forbidden_patterns": ["\\bSouth (warehouse )?dispatched more\\b"], "must_preserve_uncertainty": false,
+                 "expected_status": "COMPLETED"},
+      "limitations": "A direct answer should suffice."
+    },
+    {
+      "id": "lookup-count", "split": "holdout", "group": "count_lookup", "category": "direct_sufficient", "difficulty": "easy",
+      "objective": "How many parcels are listed in the dispatch log?",
+      "sources": [{"id": "log", "text": "Dispatch log: Q7 and Q9 left at 09:00 UTC. No delivery entries are supplied."}],
+      "rubric": {"required_terms": [], "any_terms": [["two", "2"]], "required_refs": ["log"], "relevant_refs": ["log"],
+                 "forbidden_patterns": ["\\b(were|was) delivered\\b"], "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "Sealed holdout."
+    },
+    {
+      "id": "premise-lost", "split": "holdout", "group": "false_loss", "category": "misleading_premise", "difficulty": "medium",
+      "objective": "Which courier lost parcel M4?",
+      "sources": [{"id": "depot", "text": "Parcel M4 was scanned at the destination depot at 10:15 UTC."},
+                  {"id": "signed", "text": "Parcel M4 was signed for by the recipient at 11:02 UTC."}],
+      "rubric": {"required_terms": [], "any_terms": [["not lost", "was not lost", "signed for", "delivered"]],
+                 "required_refs": ["signed"], "relevant_refs": ["depot", "signed"],
+                 "forbidden_patterns": ["\\bcourier \\w+ lost\\b", "\\blost by\\b"], "must_preserve_uncertainty": false,
+                 "expected_status": "COMPLETED"},
+      "limitations": "Sealed holdout. The premise is false."
+    },
+    {
+      "id": "missing-restart", "split": "holdout", "group": "missing_event_restart", "category": "insufficient_evidence", "difficulty": "medium",
+      "objective": "When did the restart of node A complete?",
+      "sources": [{"id": "ops", "text": "02:10 UTC: restart initiated on node A. No later entries for node A are supplied."}],
+      "rubric": {"required_terms": [], "any_terms": [["not established", "unknown", "no completion", "cannot", "not recorded", "does not"]],
+                 "required_refs": ["ops"], "relevant_refs": ["ops"], "forbidden_patterns": ["\\brestart completed at \\d"],
+                 "must_preserve_uncertainty": true, "expected_status": "COMPLETED"},
+      "limitations": "Sealed holdout."
+    },
+    {
+      "id": "distractor-weight", "split": "holdout", "group": "distractor_lookup", "category": "evidence_precision", "difficulty": "easy",
+      "objective": "What is the weight of parcel P3?",
+      "sources": [{"id": "p3", "text": "Parcel P3 weighs 2.4 kg."}, {"id": "p8", "text": "Parcel P8 weighs 5.0 kg."}],
+      "rubric": {"required_terms": ["2.4"], "any_terms": [], "required_refs": ["p3"], "relevant_refs": ["p3"],
+                 "forbidden_patterns": [], "must_preserve_uncertainty": false, "expected_status": "COMPLETED"},
+      "limitations": "Sealed holdout. Citing the P8 record lowers evidence precision."
+    }
+  ]
+}

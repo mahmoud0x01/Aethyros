@@ -1,0 +1,14 @@
+{
+  "addendum_to": "eval/policy-learning-v1.json (sha256 75b732ab83cf692fce89325bf03c1a717da2535f481710c98c77c4fd41995cdf), unchanged",
+  "declared": "2026-12-07 14:04 UTC, after fitting on training data and before any records-v3 holdout result was read; the holdout run is in progress, and none of its runs has been scored or inspected",
+  "why": "The declared selector produced no change: every cell keeps direct. The closest call was question_answering/many, adaptive-reserve versus direct, mean reward difference +0.184 with a 90% lower bound of exactly 0.0, which the rule does not accept. A candidate with no change cannot be approved, so the 7.08 mechanics need a candidate that changes something.",
+  "exploratory_candidate": {
+    "id": "exploratory-reserve-qa-many",
+    "mapping": {"*": "direct", "question_answering/many": "adaptive-reserve"},
+    "label": "exploratory: the training's closest call, NOT produced by the declared selector",
+    "evaluation": "the same guardrails on the same holdout and regression set as the fitted candidate",
+    "if_it_passes": "it may be approved and activated only in a test scope ('demo-test'), then rolled back; it is never activated in the default scope on this evidence",
+    "if_it_fails": "it is rejected; the activation mechanics are then shown on labeled evaluation data in the fixture exit demonstration"
+  },
+  "unchanged": "The fitted candidate's result (no change: direct everywhere) is the Phase 7 learning result. Production learning remains unproven: every episode is an evaluation run."
+}

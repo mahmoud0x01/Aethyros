@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Opencode Fork v2
+Exec=opencode-fork-v2 %U
+Terminal=false
+Type=Application
+Icon=ai.opencode.fork.v2
+StartupWMClass=ai.opencode.fork.v2
+Comment=Open source AI coding agent (fork v2)
+Categories=Development;

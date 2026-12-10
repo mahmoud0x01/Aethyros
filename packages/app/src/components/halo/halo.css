@@ -1,0 +1,485 @@
+@font-face {
+  font-family: "Halo Geist";
+  src: url("/assets/Geist-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Halo Geist";
+  src: url("/assets/Geist-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Halo Geist";
+  src: url("/assets/Geist-SemiBold.woff2") format("woff2");
+  font-weight: 600 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Halo Mono";
+  src: url("/assets/GeistMono-Regular.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/assets/halo/InstrumentSerif-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* The supplied Halo prototype defines the material, grid, typography and color. */
+body.moss.halo {
+  --ink: #e9f5f1;
+  --mute: #a9bfbe;
+  --dim: rgba(233, 245, 241, .67);
+  --rim: rgba(255, 255, 255, .18);
+  --soft: rgba(255, 255, 255, .06);
+  --win: rgba(10, 18, 24, .46);
+  --acc: #7cf5c8;
+  --accink: #04140f;
+  --acc2: #ff8ad4;
+  --g0: #091722;
+  --g1: #162631;
+  --g2: #213847;
+  --g3: #3c5260;
+  --code: #101f2a;
+  --ok: #7cf5c8;
+  --bad: #ffa9ac;
+  --warn: #ffca93;
+  --add: #144435;
+  --del: #522a3c;
+  --f: "Halo Geist", -apple-system, system-ui, sans-serif;
+  --m: "Halo Mono", ui-monospace, monospace;
+  --halo-serif: "Instrument Serif", Georgia, serif;
+  --halo-ease: cubic-bezier(.16, 1, .3, 1);
+  --halo-tile: linear-gradient(135deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .04));
+  --v2-background-bg-base: var(--g1);
+  --v2-background-bg-deep: var(--g0);
+  --v2-background-bg-weak: var(--g2);
+  --v2-text-text-base: var(--ink);
+  --v2-text-text-muted: var(--dim);
+  --v2-text-text-faint: var(--dim);
+  --v2-border-border-base: var(--g3);
+  --color-v2-background-bg-base: var(--g1);
+  --color-v2-background-bg-deep: var(--g0);
+  --color-v2-text-text-base: var(--ink);
+  --color-v2-text-text-muted: var(--dim);
+  --color-v2-text-text-faint: var(--dim);
+  --text-base: var(--ink);
+  --text-strong: var(--ink);
+  --text-weak: var(--dim);
+  color-scheme: dark;
+  font: 14px/1.45 var(--f);
+}
+[data-color-scheme="light"] body.moss.halo {
+  --ink: #0d1d24;
+  --mute: #31505a;
+  --dim: rgba(13, 29, 36, .72);
+  --rim: rgba(255, 255, 255, .9);
+  --soft: rgba(13, 29, 36, .05);
+  --win: rgba(255, 255, 255, .44);
+  --acc: #07805d;
+  --accink: #fff;
+  --acc2: #b4287f;
+  --g0: #e7eef4;
+  --g1: #eff5f8;
+  --g2: #e3edf2;
+  --g3: #aabecb;
+  --code: #e4edf3;
+  --ok: #07805d;
+  --bad: #a62949;
+  --warn: #825314;
+  --add: #caeadf;
+  --del: #f3dbe4;
+  color-scheme: light;
+}
+
+body.halo .halo-workspace {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 14px/1.45 var(--f);
+}
+body.halo .halo-aurora { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+body.halo .halo-lens-defs { position: absolute; pointer-events: none; }
+body.halo .halo-window {
+  width: min(1260px, 96vw);
+  height: min(780px, 92%);
+  display: grid;
+  position: relative;
+  grid-template: 48px minmax(0, 1fr) / 232px minmax(0, 1fr) 288px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--win);
+  backdrop-filter: blur(40px) saturate(1.7);
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--soft), 0 40px 90px -30px rgba(0,0,0,.60);
+  animation: halo-rise .85s var(--halo-ease) both;
+}
+/* Electron supplies the actual macOS window frame and traffic lights. */
+body.halo .halo-workspace[data-native-window] .halo-window {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  animation: halo-section-in .28s var(--halo-ease) both;
+}
+body.halo .halo-glass { backdrop-filter: blur(8px) saturate(1.6); }
+@supports (backdrop-filter: url(#halo-clear-squircle)) {
+  body.halo .halo-glass { backdrop-filter: url(#halo-clear-squircle) blur(6px) saturate(1.7); }
+}
+body.halo .halo-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  -webkit-app-region: drag;
+}
+body.halo .halo-bar button { -webkit-app-region: no-drag; }
+body.halo .halo-bar-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+body.halo .halo-lights { display: flex; gap: 8px; }
+body.halo .halo-lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+body.halo .halo-lights i:nth-child(2) { background: #febc2e; }
+body.halo .halo-lights i:nth-child(3) { background: #28c840; }
+body.halo .halo-bar.has-native-lights { padding-inline-start: 76px; }
+body.halo .halo-window-title {
+  position: absolute;
+  inset-inline: 156px;
+  text-align: center;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+body.halo .halo-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 15px;
+  color: var(--dim);
+  font-size: 12px;
+  transition: background .2s, color .2s;
+}
+body.halo .halo-icon-button:hover { background: var(--soft); color: var(--ink); }
+body.halo .halo-inspector-toggle, body.halo .halo-rail-toggle { display: none; }
+body.halo .halo-rail, body.halo .halo-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--soft);
+}
+body.halo .halo-rail { gap: 22px; padding: 8px 12px 14px; }
+body.halo .halo-nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+body.halo .halo-nav button {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  min-height: 38px;
+  border-radius: 12px;
+  text-align: start;
+  color: var(--dim);
+  transition: color .25s;
+}
+body.halo .halo-nav button:hover, body.halo .halo-nav button[aria-current="page"] { color: var(--ink); }
+body.halo .halo-nav button:focus-visible { outline-offset: -2px; }
+body.halo .halo-nav svg { flex: none; }
+body.halo .halo-selection {
+  position: absolute;
+  inset: 0 0 auto;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .12);
+  box-shadow: inset 0 1px 0 var(--rim), 0 6px 16px -8px rgba(0, 0, 0, .4);
+  transition: transform .55s var(--halo-ease), height .55s var(--halo-ease);
+  pointer-events: none;
+}
+body.halo .halo-selection::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("/assets/halo/exode-squircle-rim.png") center / 100% 100% no-repeat;
+  opacity: .14;
+}
+body.halo .halo-badge { margin-inline-start: auto; font: 500 11px var(--m); background: var(--acc); color: var(--accink); border-radius: 9px; padding: 1px 7px; }
+body.halo .halo-recent h2 { font-size: 12px; font-weight: 500; padding: 0 12px 6px; color: var(--dim); }
+body.halo .halo-recent a, body.halo .halo-recent p { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; color: var(--dim); font-size: 13px; }
+body.halo .halo-recent a:hover, body.halo .halo-recent a[aria-current="page"] { background: var(--soft); color: var(--ink); }
+body.halo .halo-recent a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.halo .halo-recent a i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--acc); }
+body.halo .halo-recent a i.alert { background: var(--acc2); }
+body.halo .halo-recent a i.active { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 24%, transparent); }
+body.halo .halo-rail-footer { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+body.halo .halo-main, body.halo .halo-route { min-width: 0; min-height: 0; display: flex; flex: 1; flex-direction: column; }
+body.halo .halo-route[hidden] { display: none; }
+body.halo .halo-scroll { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 22px; overflow: auto; padding: 10px 36px 24px; }
+body.halo .halo-window h1 { font: 400 42px/1.04 var(--halo-serif); letter-spacing: -.02em; text-wrap: balance; }
+body.halo .halo-welcome { align-items: start; gap: 16px; }
+body.halo .halo-welcome p { max-width: 54ch; color: var(--dim); }
+body.halo .halo-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  box-shadow: inset 0 1px 0 var(--rim);
+  transition: transform .3s var(--halo-ease), background .2s;
+}
+body.halo .halo-button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); transform: translateY(-1px); }
+body.halo .halo-reveal { animation: halo-reveal .72s var(--halo-ease) both; }
+body.halo .halo-composer, body.halo .halo-session-composer {
+  position: relative;
+  margin: 0 24px 22px;
+  padding: 8px 8px 8px 12px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--halo-tile);
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 -1px 0 var(--soft), 0 14px 30px -12px rgba(0,0,0,.5);
+}
+body.halo .halo-composer { display: flex; align-items: center; gap: 12px; }
+body.halo .halo-composer, body.halo .halo-session-composer { transition: box-shadow .32s var(--halo-ease); }
+body.halo .halo-composer:focus-within, body.halo .halo-session-composer:focus-within {
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px color-mix(in srgb, var(--acc) 36%, transparent), 0 16px 34px -15px rgba(0,0,0,.54);
+}
+body.halo .halo-composer input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); caret-color: var(--acc); }
+body.halo .halo-composer input::placeholder { color: var(--dim); }
+body.halo .halo-workspace kbd { font: 500 11px var(--m); color: var(--dim); background: var(--soft); padding: 3px 7px; border-radius: 7px; white-space: nowrap; }
+body.halo .halo-send, body.halo .halo-session-composer .send {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--acc);
+  color: var(--accink);
+  transition: transform .35s var(--halo-ease), opacity .2s;
+}
+body.halo .halo-send:hover:not(:disabled), body.halo .halo-session-composer .send:hover:not(:disabled) { transform: scale(1.08) rotate(-8deg); }
+body.halo .halo-send:disabled, body.halo .halo-session-composer .send:disabled { opacity: .48; cursor: default; }
+body.halo .halo-orb {
+  display: block;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--acc), #6aa8ff, var(--acc2), var(--acc));
+  animation: halo-spin 7s linear infinite;
+  box-shadow: inset 2px 3px 6px rgba(255, 255, 255, .55), inset -3px -4px 7px rgba(0, 0, 0, .28), 0 4px 10px -2px rgba(0, 0, 0, .4);
+}
+body.halo .halo-orb.is-active { animation-duration: 2.2s; }
+body.halo .halo-inspector { gap: 18px; padding: 8px 18px 18px; }
+body.halo .halo-inspector h2 { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+body.halo .halo-inspector p { font-size: 12px; color: var(--dim); }
+body.halo .halo-agent { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 2px 12px; margin-bottom: 14px; border-radius: 10px; }
+a.halo-agent:hover { background: var(--soft); }
+body.halo .halo-agent b { font-weight: 500; overflow-wrap: anywhere; }
+body.halo .halo-agent small { grid-column: 2; color: var(--dim); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.halo .halo-track { display: block; grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--soft); margin-top: 6px; overflow: hidden; }
+body.halo .halo-track i { display: block; height: 100%; max-width: 100%; background: var(--acc); border-radius: 2px; transition: width 1.2s var(--halo-ease); }
+body.halo .halo-indeterminate i { width: 28%; animation: halo-progress 1.5s var(--halo-ease) infinite alternate; }
+body.halo .halo-token-count { font: 500 22px/1.25 var(--m); font-variant-numeric: tabular-nums; }
+body.halo .halo-token-count small { font-size: 13px; color: var(--dim); }
+body.halo .halo-inspector .halo-details { align-self: flex-start; font-size: 12px; }
+body.halo .halo-inspector > .seg { flex: none; flex-wrap: wrap; }
+body.halo .halo-list { list-style: none; padding: 0; }
+body.halo .halo-list li { display: flex; justify-content: space-between; gap: 14px; padding: 14px 4px; border-bottom: 1px solid var(--soft); overflow-wrap: anywhere; }
+body.halo .halo-list b { font-weight: 500; }
+body.halo .halo-list small { flex: 0 1 56%; text-align: end; color: var(--dim); }
+body.halo .halo-section-enter > :not(h1) { animation: halo-section-in .42s var(--halo-ease) both; }
+body.halo .halo-runs li:has(a), body.halo .halo-projects li { padding: 0; }
+body.halo .halo-runs a, body.halo .halo-projects li button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 8px;
+  border-radius: 10px;
+  text-align: start;
+  transition: background .2s, color .2s;
+}
+body.halo .halo-runs a:hover, body.halo .halo-projects li button:hover { background: var(--soft); }
+body.halo .halo-projects summary {
+  padding: 8px 4px;
+  cursor: pointer;
+  color: var(--dim);
+  font-weight: 500;
+}
+body.halo .halo-projects[open] .halo-list { animation: halo-section-in .38s var(--halo-ease) both; }
+body.halo .halo-projects .halo-button { margin-top: 12px; }
+body.halo .halo-inspector-details { display: flex; min-width: 0; flex-direction: column; gap: 14px; animation: halo-section-in .3s var(--halo-ease) both; }
+body.halo .halo-inspector-details .seg { flex-wrap: wrap; gap: 2px; background: var(--soft); border-radius: 12px; padding: 3px; }
+body.halo .halo-inspector-details .seg button { padding: 4px 8px; border-radius: 9px; font-size: 12px; }
+body.halo .halo-inspector-details .seg .on { color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: inset 0 1px 0 var(--rim); }
+body.halo .halo-inspector-details .chip, body.halo .halo-inspector-details .btn { border-radius: 10px; background: var(--soft); color: var(--ink); box-shadow: inset 0 1px 0 var(--rim); }
+
+/* Existing session controllers and rich message parts, composed in Halo's timeline. */
+body.moss.halo .halo-thread-title { padding: 10px 36px 12px; min-width: 0; }
+body.halo .halo-thread-status { color: var(--dim); margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+body.halo .halo-thread-status .halo-orb { box-shadow: inset 1px 1px 2px rgba(255,255,255,.55); }
+body.halo .feed-wrap { flex: 1; min-height: 0; }
+body.moss.halo .feed-wrap > .tl { padding: 10px 36px 24px; background: transparent; }
+body.halo .moss-feed-content { display: flex; flex-direction: column; gap: 15px; }
+body.moss.halo .user {
+  align-self: flex-end;
+  max-width: 72%;
+  padding: 12px 16px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--soft);
+  box-shadow: inset 0 1px 0 var(--rim);
+  animation: halo-rise .55s var(--halo-ease) both;
+  overflow-wrap: anywhere;
+}
+body.halo .user .moss-user-text { color: var(--ink); font-size: 14px; }
+body.halo .user .moss-user-footer { color: var(--dim); margin-top: 5px; }
+body.halo .user .moss-user-actions { padding-top: 0; border-top: 0; }
+body.halo .user .moss-user-actions .moss-message-action { min-height: 28px; padding: 4px 6px; font-weight: 500; }
+body.halo .moss-user-meta { display: none; }
+body.halo .assistant-copy { max-width: 65ch; color: var(--ink); font-size: 15px; text-wrap: pretty; }
+body.halo .assistant-copy [data-component="message-part"] { color: inherit; }
+body.moss.halo .tool { background: transparent; border: 0; border-radius: 12px; }
+body.moss.halo .tool-head {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 16px;
+  gap: 2px 14px;
+  padding: 2px 2px;
+  align-items: center;
+  border-radius: 12px;
+}
+body.halo .tool-head:hover { background: var(--soft); }
+body.halo .halo-step-dot { grid-row: 1 / span 2; align-self: start; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--rim); color: var(--bad); }
+body.halo [data-tool-status="completed"] .halo-step-dot { background: var(--acc); color: var(--accink); box-shadow: none; }
+body.halo .tool-label { grid-column: 2; color: var(--ink); font-weight: 500; }
+body.halo .tool-target { grid-column: 2; grid-row: 2; color: var(--dim); text-align: start; font: 12px var(--m); }
+body.halo .tool-tail { grid-column: 3; grid-row: 1; }
+body.halo .tool-head > .chev { grid-column: 4; grid-row: 1; }
+body.halo .tool[open] .tool-body, body.halo .agent, body.halo .reason-card, body.halo .report {
+  border-radius: 16px;
+  background: var(--halo-tile);
+  box-shadow: inset 0 1px 0 var(--rim), 0 18px 36px -18px rgba(0,0,0,.45);
+}
+body.halo .tool[open] .tool-body { margin: 8px 0 0 36px; border: 0; padding: 14px; animation: halo-rise .34s var(--halo-ease); }
+body.halo .tool[open] .tool-body pre { max-height: 320px; overflow: auto; }
+body.moss.halo .halo-route > .comp { padding: 0; width: 100%; margin: 0; max-width: none; }
+body.halo .halo-route > .comp > .st { display: none; }
+body.halo #dockstk:not(:empty) { padding: 0 24px; }
+body.moss.halo .halo-session-composer form[data-component="prompt-input-v2"] { background: transparent; box-shadow: none; min-height: 0; overflow: visible; }
+body.halo [data-slot="prompt-entry"] { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+body.halo [data-slot="prompt-editor"] { min-height: 36px; }
+body.moss.halo [data-slot="prompt-entry"] [data-component="prompt-input"] {
+  min-height: 36px;
+  padding: 7px 0;
+  font: inherit;
+  line-height: 22px;
+  color: var(--ink);
+}
+body.halo [data-slot="prompt-entry"] [data-component="prompt-input"] + div { padding: 7px 0; font: inherit; line-height: 22px; color: var(--dim); }
+body.halo .halo-prompt-actions { display: flex; align-items: center; gap: 12px; }
+body.halo .halo-session-composer [data-slot="prompt-toolbar"], body.halo [data-moss-draft] [data-slot="prompt-toolbar"] {
+  min-height: 30px;
+  height: auto;
+  margin: 3px 0 0;
+  padding-inline: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+body.halo .halo-session-composer [data-slot="prompt-controls"], body.halo [data-moss-draft] [data-slot="prompt-controls"] { flex-wrap: wrap; }
+body.halo .halo-session-composer [data-slot="prompt-toolbar"] > [data-slot="prompt-controls"] { flex: 1 1 210px !important; }
+body.halo .halo-session-composer [data-slot="prompt-toolbar"] > [data-slot="prompt-actions"] { flex: 0 0 auto !important; width: auto; margin-left: auto; }
+body.halo .halo-session-composer .moss-composer-fields { min-width: 0; }
+
+/* Drafts and retained surfaces use the same material and type scale. */
+body.halo [data-component="session-new-design"] { background: transparent; }
+body.halo [data-moss-draft] { inset: 10px 24px 20px; padding: 0; }
+body.halo [data-moss-draft] > div { max-width: none; display: flex; flex-direction: column; min-height: 0; }
+body.halo [data-moss-draft] h1 { padding-inline: 12px; }
+body.halo [data-moss-draft] .moss-draft-path { padding-inline: 12px; }
+body.halo [data-moss-draft] > div > div { margin-top: auto; gap: 5px; }
+body.halo [data-moss-draft] form[data-component="prompt-input-v2"] {
+  min-height: 0;
+  padding: 8px 8px 8px 12px;
+  background: var(--halo-tile);
+  border-radius: 24px;
+  overflow: visible;
+  box-shadow: inset 0 1px 0 var(--rim), 0 14px 30px -12px rgba(0,0,0,.5);
+}
+body.halo .ovl.on { display: grid; place-items: start center; padding-top: 14vh; }
+body.halo .ovl .dim { background: rgba(0,0,0,.28); }
+body.moss.halo .palette {
+  width: min(520px, 92vw);
+  margin: 0;
+  border-radius: 20px;
+  padding: 8px;
+  border: 0;
+  background: color-mix(in srgb, var(--g1) 76%, transparent);
+  box-shadow: inset 0 1px 0 var(--rim), 0 30px 70px -20px rgba(0,0,0,.6);
+  animation: halo-rise .5s var(--halo-ease);
+}
+body.halo .palette .psearch { background: transparent; }
+body.halo .palette .psearch input { font: 14px var(--f) !important; }
+body.halo .sdlg, body.halo .pop { border-radius: 20px; border-color: var(--rim); backdrop-filter: blur(20px) saturate(1.6); }
+body.halo .halo-shiny { background: linear-gradient(110deg, var(--dim) 35%, var(--ink) 50%, var(--dim) 65%); background-size: 220% 100%; background-clip: text; color: transparent !important; animation: halo-shine 2.4s linear infinite; }
+@keyframes halo-section-in { from { opacity: .35; transform: translateY(7px); } }
+@keyframes halo-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes halo-reveal { from { opacity: .35; filter: blur(8px); transform: translateY(8px); } }
+@keyframes halo-spin { to { transform: rotate(1turn); } }
+@keyframes halo-shine { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes halo-progress { to { transform: translateX(255%); } }
+
+@media (max-width: 1020px) {
+  body.halo .halo-window { grid-template-columns: 208px minmax(0, 1fr); }
+  body.halo .halo-inspector-toggle { display: inline-flex; }
+  body.halo .halo-inspector { display: none; position: absolute; inset: 48px 0 0 auto; z-index: 15; width: min(288px, 85%); background: var(--g1); box-shadow: -16px 0 40px -20px rgba(0,0,0,.55); }
+  body.halo .halo-window.inspector-open .halo-inspector { display: flex; }
+}
+@media (max-width: 680px) {
+  body.halo .halo-window { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
+  body.halo .halo-rail { display: none; position: absolute; inset: 48px auto 0 0; z-index: 15; width: min(232px, 85%); background: var(--g1); box-shadow: 16px 0 40px -20px rgba(0,0,0,.55); }
+  body.halo .halo-window.rail-open .halo-rail { display: flex; }
+  body.halo .halo-rail-toggle { display: inline-flex; }
+  body.halo .halo-scroll, body.moss.halo .halo-thread-title, body.moss.halo .feed-wrap > .tl { padding-inline: 20px; }
+  body.halo .halo-window h1 { font-size: 32px; }
+  body.halo .halo-composer, body.halo .halo-session-composer { margin-inline: 12px; margin-bottom: 14px; }
+  body.moss.halo .user { max-width: 90%; }
+  body.halo .halo-bar.has-native-lights { padding-inline-start: 16px; }
+  body.halo .halo-window-title { inset-inline: 122px 114px; }
+  body.halo .has-native-lights .halo-window-title { inset-inline: 54px 114px; }
+  body.halo .halo-bar-actions { gap: 0; }
+  body.halo .halo-bar-actions button:first-child span { display: none; }
+  body.halo .halo-prompt-actions { gap: 4px; }
+  body.halo .halo-prompt-actions .halo-key { display: none; }
+  body.halo [data-moss-draft] { inset-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.halo .halo-workspace *, body.halo .halo-workspace *::after, body.halo .halo-workspace *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  body.halo .halo-shiny { color: var(--dim) !important; background: none; }
+}
+
+body.halo .halo-thread-title h1 { overflow-wrap: anywhere; }
+body.halo .halo-route [data-component="session-panel-frame"] { background: transparent; }
+body.halo .halo-inspector .ctx, body.halo .halo-inspector .seg { color: var(--ink); }

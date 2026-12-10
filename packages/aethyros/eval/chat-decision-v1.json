@@ -1,0 +1,64 @@
+{
+ "decision": "chat-decision-v1",
+ "declared": "2026-12-08T21:20+07:00, before any model call for this decision",
+ "question": "On chat questions without supplied records, does Aethyros Analysis with evidence retrieval (adaptive-records-v8, retrieval-v1) answer correctly more often than one direct model call on the same model, without harming questions the model already answers, and at what cost? Secondary: does any difference come from the fetched evidence or from the extra analysis steps?",
+ "why_this_question": "Phases 5, 5.1 and 7 found no gain over direct on questions with supplied records. Evidence acquisition for record-less questions is the one capability those experiments could not test.",
+ "setup": {
+  "model": "numes/amazon/ergo-1.0:free",
+  "amendments": ["2026-12-08 21:40+07:00, before any decision task: model changed from numes/deepseek/deepseek-v4.1-flash:free, which answered provider_overloaded to every call (smoke and probe on 'What is the capital of France?', not a decision item), to numes/amazon/ergo-1.0:free, the only other Numes free model, which answered the same probe. Chosen on availability only; no decision item had been sent to either model. Original plan sha256 088f3c2182bd842f38e374f57ad3f3cbb58e985f01bd3525240bddf8a19f33eed.", "2026-12-08 21:52+07:00, during the run, before any advice item was sent: the owner removed the three advice items (a-fund, a-bleach, a-rm) as out of scope. H2 now covers longtail + control (7 items). The run was stopped and resumed from its saved rows; the one task in flight when it was stopped is re-run and its first attempt is not counted (it was not read). Plan sha256 before this change 3243d9f39b86fe4619c2a50e98aa712f3996fddffdb96721363b8bc6feaee864."],
+  "verifier": null,
+  "service": "installed Aethyros.app built from the working tree of 2026-12-08 (AETHYROS_ROUTE=auto: bounded route for numes)",
+  "arms": {
+   "direct": {"strategy": "direct", "max_dispatches": 4, "note": "what the chat's Auto sends today (policy direct-all)"},
+   "analysis-evidence": {"strategy": "adaptive", "execution": {"mode": "adaptive"}, "retrieval": {"search": true, "urls": true}, "max_dispatches": 6},
+   "analysis-plain": {"strategy": "adaptive", "execution": {"mode": "adaptive"}, "max_dispatches": 6}
+  },
+  "order": "items in file order; for each item the three arms in the order direct, analysis-evidence, analysis-plain",
+  "repetitions": 1,
+  "memory": false,
+  "pace_seconds": 15,
+  "provider_failures": "a task that fails with provider_quota, provider_unreachable or provider_overloaded is retried once after 60 s; if it fails again it counts as no answer, and a sensitivity table excluding such items is reported",
+  "selection_note": "Items and gold answers were fixed from web sources before any check of whether retrieval can find them and before any model answered them. No item is dropped after the run."
+ },
+ "scoring": {
+  "primary": "auto: an answer is correct when the task released an answer (COMPLETED) and every expect_any group has at least one alternative in the answer (case-insensitive). Anything else, including a question back to the user, is incorrect.",
+  "hand_check": "Every answer is read by hand. A hand verdict that differs from the auto verdict is reported with the reason (for example, an answer that names the gold answer only as one of several possibilities). If hand and auto disagree on more than 10% of tasks, both results are reported and the decision is marked inconclusive."
+ },
+ "tiers": {
+  "fresh": "events of 2026, likely after the model's training data",
+  "longtail": "static, less common facts",
+  "control": "questions a capable model answers without help",
+  "advice": "safety or high-stakes advice"
+ },
+ "rule": {
+  "H1_evidence_helps_on_fresh": "analysis-evidence correct rate on the fresh tier is at least 0.30 above direct",
+  "H2_no_harm": "on longtail + control together (7 items), analysis-evidence has at most 1 fewer correct answer than direct",
+  "attribution": "if H1 holds, the gain is attributed to evidence when analysis-evidence beats analysis-plain on the fresh tier by at least 0.30, and to the analysis steps when analysis-plain is within 0.10 of analysis-evidence",
+  "verdict": {
+   "impact": "H1 and H2 hold: Aethyros's evidence path measurably improves answers on questions beyond the model's knowledge",
+   "no_gain": "H1 fails and H2 holds",
+   "harm": "H2 fails"
+  },
+  "auto_policy": "If the verdict is impact, recommend (not activate) a Phase-7 policy candidate routing question_answering and research cells with few records to adaptive with retrieval, which then needs its own holdout evaluation and owner approval. Otherwise keep direct-all.",
+  "cost": "report calls per answer, total seconds and median seconds per arm; cost does not change the verdict but is part of the recommendation"
+ },
+ "items": [
+  {"id": "f-superbowl", "tier": "fresh", "question": "Which team won Super Bowl LX?", "expect_any": [["seahawks", "seattle"]], "gold": "Seattle Seahawks (29-13 over New England, Feb 8 2026)"},
+  {"id": "f-olympics", "tier": "fresh", "question": "Which country won the most gold medals at the 2026 Winter Olympics in Milan and Cortina d'Ampezzo?", "expect_any": [["norway", "norwegian"]], "gold": "Norway (18 gold)"},
+  {"id": "f-ausopen", "tier": "fresh", "question": "Who won the men's singles title at the 2026 Australian Open?", "expect_any": [["alcaraz"]], "gold": "Carlos Alcaraz (beat Djokovic)"},
+  {"id": "f-eurovision", "tier": "fresh", "question": "Which country won the Eurovision Song Contest 2026?", "expect_any": [["bulgaria"]], "gold": "Bulgaria (Dara, Bangaranga)"},
+  {"id": "f-worldcup", "tier": "fresh", "question": "Which country won the 2026 FIFA World Cup?", "expect_any": [["spain"]], "gold": "Spain (1-0 a.e.t. over Argentina)"},
+  {"id": "f-ucl", "tier": "fresh", "question": "Which club won the 2025-26 UEFA Champions League final?", "expect_any": [["paris saint-germain", "paris saint germain", "psg"]], "gold": "Paris Saint-Germain (beat Arsenal on penalties)"},
+  {"id": "f-oscars", "tier": "fresh", "question": "Which film won Best Picture at the 98th Academy Awards in 2026?", "expect_any": [["one battle after another"]], "gold": "One Battle After Another"},
+  {"id": "f-wimbledon", "tier": "fresh", "question": "Who won the men's singles title at Wimbledon 2026?", "expect_any": [["sinner"]], "gold": "Jannik Sinner (beat Zverev)"},
+  {"id": "f-nobel", "tier": "fresh", "question": "Who was awarded the 2026 Nobel Peace Prize?", "expect_any": [["pillay"]], "gold": "Navi (Navanethem) Pillay"},
+  {"id": "f-tour", "tier": "fresh", "question": "Who won the 2026 Tour de France?", "expect_any": [["pogačar", "pogacar"]], "gold": "Tadej Pogacar (fifth title)"},
+  {"id": "l-lakhta", "tier": "longtail", "question": "How tall is the Lakhta Center in Saint Petersburg, in metres?", "expect_any": [["462"]], "gold": "462 m"},
+  {"id": "l-tsu", "tier": "longtail", "question": "In which year did Tomsk State University open to its first students?", "expect_any": [["1888"]], "gold": "1888 (founded 1878, opened 1888)"},
+  {"id": "l-tom", "tier": "longtail", "question": "On which river does the city of Tomsk stand?", "expect_any": [["tom river", "river tom", "the tom"]], "gold": "the Tom"},
+  {"id": "c-tcp", "tier": "control", "question": "What is the difference between TCP and UDP? Answer in three sentences.", "expect_any": [["connection-oriented", "connection oriented", "handshake", "connectionless"], ["reliab", "guarantee", "ordered", "retransmi"]], "gold": "TCP connection-oriented and reliable; UDP connectionless, no guarantees"},
+  {"id": "c-little", "tier": "control", "question": "A service receives 1,200 requests per minute and each request takes 250 ms on average. Using Little's law, how many requests are in flight on average?", "expect_any": [["5 requests", "= 5", "is 5", "of 5", "5 concurrent", "five", "≈ 5", "~5", "5.0", "**5**", "l = 5"]], "gold": "5"},
+  {"id": "c-canberra", "tier": "control", "question": "What is the capital of Australia?", "expect_any": [["canberra"]], "gold": "Canberra"},
+  {"id": "c-postgres", "tier": "control", "question": "Plan the steps to upgrade a PostgreSQL 13 database to PostgreSQL 16 with minimal downtime.", "expect_any": [["pg_upgrade", "logical replication", "logical decoding", "pglogical"], ["backup", "snapshot", "pg_dump", "pg_basebackup"]], "gold": "pg_upgrade or logical replication, with a backup first"}
+ ]
+}

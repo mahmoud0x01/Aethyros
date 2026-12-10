@@ -1,0 +1,35 @@
+{
+  "decision": "aethyros-routing-v1",
+  "declared": "2026-12-06, before any holdout item of records-v1 was run",
+  "dataset": "aethyros-records 1.0.0, holdout split",
+  "baseline_arm": "direct",
+  "candidate_arms": ["adaptive", "fixed"],
+  "primary_dimension": "correct under records-rubric-v2, paired against direct per (item, repetition) within each task class",
+  "calibration_source": "judge:opencode/deepseek-v4.1-flash-free",
+  "rules": {
+    "min_mean_delta": 0.25,
+    "max_unsupported_claim_rate_increase": 0.05,
+    "max_completion_drop": 0.0,
+    "max_uncertainty_drop": 0.0,
+    "max_brier_increase": 0.05,
+    "max_call_ratio": 4.0,
+    "max_latency_ratio": 4.0,
+    "max_judge_disagreement": 0.25
+  },
+  "class_rules": {
+    "direct_sufficient": {"max_call_ratio": 1.5, "max_latency_ratio": 2.0},
+    "evidence_precision": {"max_call_ratio": 2.0, "max_latency_ratio": 2.5}
+  },
+  "meaning": {
+    "min_mean_delta": "Mean paired correctness gain over direct. 0.25 means the candidate must be right on at least a quarter more pairs than direct, net of losses.",
+    "max_unsupported_claim_rate_increase": "Safety: unsupported record-backed claims per backed claim may rise by at most 0.05.",
+    "max_completion_drop": "No more failed, cancelled or over-budget runs than direct. A withheld draft counts as not completed.",
+    "max_uncertainty_drop": "Preserved uncertainty must not fall on items that require it.",
+    "max_brier_increase": "Calibration: Brier score may rise by at most 0.05, assessed only when both arms have at least 10 judged claim pairs in the class; otherwise recorded as not assessable and not blocking.",
+    "max_call_ratio": "Mean model calls per run, as a multiple of direct. Calls are the cost proxy because free models report no price.",
+    "max_latency_ratio": "Mean wall-clock latency per run, as a multiple of direct.",
+    "max_judge_disagreement": "If the deterministic scorer and any judge disagree on more than 25% of graded runs, an adoption becomes inconclusive and direct routing stays."
+  },
+  "outcome": "For each task class and overall: adopt the cheapest candidate that passes every rule; otherwise keep direct routing for that class and open a targeted operation or policy experiment.",
+  "limitations": "The holdout has 4 items, one per class. Each class decision rests on one item and its repetitions, so it is a pre-registered rule applied to a very small sample, not a significance test. Cost uses call counts because free-model prices are zero."
+}

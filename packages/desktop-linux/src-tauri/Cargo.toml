@@ -1,0 +1,23 @@
+[package]
+name = "aethyros"
+version = "1.0.0"
+description = "Aethyros: a supervised agent with a brain that watches, steps in and learns"
+authors = ["Mahmoud (github.com/mahmoud0x01)"]
+license = "MIT"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+libc = "0.2"
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

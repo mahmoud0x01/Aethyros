@@ -1,0 +1,48 @@
+{
+ "decision": "reasoning-decision-v1",
+ "declared": "2026-12-08T21:55+07:00, before any model call for this decision",
+ "question": "On multi-step scientific, financial and medical calculation problems, does the full Aethyros pipeline make the same model smarter (more correct answers), faster (less time per answer), both, neither, or worse, compared with one direct call?",
+ "setup": {
+  "model": "numes/amazon/ergo-1.0:free",
+  "amendments": ["2026-12-08 22:05+07:00: the first item failed in both arms with engine_transport at about 181 s: the service's per-request engine timeout was a fixed 180 s, shorter than Ergo's answer time on these problems. The timeout became AETHYROS_ENGINE_CALL_TIMEOUT (default 600 s; the task time limit still bounds every run), the app was rebuilt and reinstalled, and the run restarts from the first item. The two failed rows are kept in rows-before-timeout-fix.jsonl and not counted. Their answers were empty (no answer was produced), so nothing about the arms was seen. Plan sha256 before this change 5730178b6e9f75a933e32ef69b507ca4c8007e6a169cf6d4f44e6a764ba79ea7.", "Same time: both arms get duration_seconds 900 (the service maximum). The runner had derived 360 s for direct from its call cap, which a single slow Ergo answer can approach, so the time limit, not the answer, could have decided direct's result."],
+  "service": "installed Aethyros.app built 2026-12-08 (adaptive-records-v8, retrieval-v1, AETHYROS_ROUTE=auto)",
+  "arms": {
+   "direct": {"strategy": "direct", "max_dispatches": 4, "duration_seconds": 900, "note": "one model call, what Auto sends today"},
+   "aethyros": {"strategy": "adaptive", "execution": {"mode": "deep", "budget_policy": "reserve_revision"}, "retrieval": {"search": true, "urls": true}, "max_dispatches": 12, "duration_seconds": 900,
+              "note": "deep preset: evidence check and critic required, planner and revisions allowed, evidence retrieval on, a revision reserved in the budget (Phase 5.1). Same model for every call; no second-model verifier, so the comparison is the same model with and without Aethyros."}
+  },
+  "order": "items in file order; per item direct then aethyros",
+  "repetitions": 1,
+  "pace_seconds": 15,
+  "start": "after chat-decision-v1 finishes, so the two runs do not share provider capacity",
+  "provider_failures": "retried once after 60 s; a second failure counts as no answer and is reported separately",
+  "prompt_suffix": "Every question ends with the same instruction for both arms: 'End with a line of the form \"Final answer: <number>\".'"
+ },
+ "scoring": {
+  "primary": "auto: correct when the task released an answer (COMPLETED) and the number on the last 'Final answer' line is within the item's tolerance of the gold value. Without such a line, the auto verdict is incorrect and the hand check decides whether the answer states the right final value unambiguously.",
+  "hand_check": "every answer read by hand; disagreements reported; over 10% disagreement marks the result inconclusive"
+ },
+ "rule": {
+  "smarter": "aethyros correct - direct correct >= 2 (of 12)",
+  "worse": "direct correct - aethyros correct >= 2",
+  "same_quality": "otherwise",
+  "faster": "aethyros median seconds per answer below direct's",
+  "slower": "otherwise",
+  "verdict": "one of: smarter and faster, smarter but slower, same quality and faster, same quality but slower (neither), worse",
+  "limits": "12 items, one repetition, one free model: a difference of 1 item is noise; the 2-item threshold detects only large effects"
+ },
+ "items": [
+  {"id": "fin-mortgage", "domain": "finance", "question": "A $250,000 mortgage has a 6% annual interest rate, compounded monthly, and is repaid in equal monthly payments over 30 years. What is the monthly payment in dollars?", "gold": 1498.88, "tol": 1.0},
+  {"id": "fin-npv", "domain": "finance", "question": "A project costs $10,000 today and returns $4,000 at the end of each of the next 3 years. At an 8% annual discount rate, what is its net present value in dollars?", "gold": 308.39, "tol": 2.0},
+  {"id": "fin-fv", "domain": "finance", "question": "Someone invests $1,000 at the end of every month for 10 years at a 7% annual rate compounded monthly. What is the account value in dollars right after the last deposit?", "gold": 173084.81, "tol": 60.0},
+  {"id": "med-ppv", "domain": "medical", "question": "A disease has 1% prevalence. A test has 90% sensitivity and 91% specificity. What is the probability, in percent, that a person who tests positive actually has the disease?", "gold": 9.17, "tol": 0.2},
+  {"id": "med-nnt", "domain": "medical", "question": "In a trial, 20% of control patients and 15% of treated patients had a stroke. What is the number needed to treat to prevent one stroke?", "gold": 20, "tol": 0.5},
+  {"id": "med-crcl", "domain": "medical", "question": "Using the Cockcroft-Gault equation, estimate creatinine clearance in mL/min for a 70-year-old man weighing 80 kg with serum creatinine 1.2 mg/dL.", "gold": 64.81, "tol": 1.0},
+  {"id": "med-infusion", "domain": "medical", "question": "A 70 kg patient needs dopamine at 5 mcg/kg/min. The bag holds 400 mg of dopamine in 250 mL. What infusion rate in mL/h is needed?", "gold": 13.125, "tol": 0.15},
+  {"id": "sci-range", "domain": "science", "question": "A projectile is launched from flat ground at 20 m/s at 30 degrees above horizontal, with g = 9.81 m/s^2 and no air resistance. What horizontal distance in metres does it travel before landing?", "gold": 35.31, "tol": 0.2},
+  {"id": "sci-water", "domain": "science", "question": "How many grams of water form when 10 g of hydrogen gas reacts completely with excess oxygen? Use molar masses H2 = 2.016 g/mol and H2O = 18.015 g/mol.", "gold": 89.36, "tol": 0.5},
+  {"id": "sci-halflife", "domain": "science", "question": "An 80 mg sample of an isotope has a half-life of 6 hours. How many milligrams remain after 20 hours?", "gold": 7.937, "tol": 0.05},
+  {"id": "prob-birthday", "domain": "probability", "question": "In a group of 23 people, with 365 equally likely birthdays and no leap years, what is the probability in percent that at least two share a birthday?", "gold": 50.73, "tol": 0.1},
+  {"id": "logic-tank", "domain": "logic", "question": "Pipe A fills a tank in 6 hours and pipe B fills it in 4 hours. Drain C empties a full tank in 12 hours. Starting empty with all three open, how many hours does the tank take to fill?", "gold": 3, "tol": 0.05}
+ ]
+}

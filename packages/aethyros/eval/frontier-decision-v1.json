@@ -1,0 +1,111 @@
+{
+ "decision": "frontier-decision-v1",
+ "declared": "2026-12-09T02:30+07:00, before any model call for this decision",
+ "question": "Can Aethyros make a cheap model competitive with a much stronger model on very hard questions (open problems in physics and mathematics), judged on answer quality and cost per acceptable answer?",
+ "setup": {
+  "arms": {
+   "cheap-direct": {
+    "model": "openrouter/openrouter/free",
+    "strategy": "direct",
+    "max_dispatches": 2
+   },
+   "cheap-tools": {
+    "model": "openrouter/openrouter/free",
+    "strategy": "direct",
+    "max_dispatches": 2,
+    "tools": "the harness searches Wikipedia with the question's words (retrieval.search, retrieval-v2 passages) and supplies up to 3 pages as records; then one direct call. This is an ordinary search tool."
+   },
+   "cheap-aethyros": {
+    "model": "openrouter/openrouter/free",
+    "strategy": "cascade",
+    "retrieval": {
+     "search": true,
+     "urls": true
+    },
+    "max_dispatches": 8,
+    "note": "installed app: cascade-v1, retrieval-v1"
+   },
+   "strong-direct": {
+    "model": "numes/amazon/ergo-1.0:free",
+    "strategy": "direct",
+    "max_dispatches": 2,
+    "note": "Ergo, the model used in earlier tests; billed here at the reference strong price"
+   }
+  },
+  "suffix": "Every question ends with: 'Separate what is proven or established from what is conjectured. Name the specific results, authors and years you rely on.'",
+  "duration_seconds": 900,
+  "concurrency": "4 tasks at a time (one question per round); a FAILED task is retried once after 20 s",
+  "repetitions": 1,
+  "router_caveat": "openrouter/free may route each request to a different free model; the cheap arms therefore do not share one fixed model",
+  "reference_prices_usd_per_million_tokens": {
+   "cheap": {
+    "input": 0.1,
+    "output": 0.4,
+    "basis": "typical list price of a small open model; the free router itself bills $0"
+   },
+   "strong": {
+    "input": 1.25,
+    "output": 10.0,
+    "basis": "typical list price of a frontier mid-tier model; Ergo free bills $0"
+   },
+   "note": "both arms actually cost $0 here; costs are tokens times these declared prices. Raw tokens are reported so other prices can be applied."
+  },
+  "amendments": [
+   "2026-12-09 02:36+07:00, after the tasks were sent and before any answer was read: the cheap-tools search returned a Wikipedia page on Alp\u00f6ge's proof of the Riemann hypothesis. A web check confirmed: on 20 Nov 2026 Levent Alp\u00f6ge announced a proof of RH and GRH for Dirichlet L-functions released as a ~17-million-line Lean archive, kernel-checked by independent community rebuilds on 21 Nov 2026; not yet refereed, and some preprints dispute that it proves RH. The grader's key facts for math-riemann predated this. A key fact is added; an answer that does not know of the announcement is graded on the rest, and loses the accuracy point only if it asserts that no proof has been claimed. Plan sha256 before this change d9a73a0b9343b6d450a3d2b3c1a159e07c168affa689311bb2b85839de591f4f",
+   "2026-12-09 02:41+07:00, no answer had been produced or read: the first launch sent all 12 tasks at once; 9 ended in provider failures (error_unknown / unreachable, no tokens) and cascade stopped to ask for records because the suffix said 'any supplied records'. The suffix drops that phrase, concurrency is 4, a failed task is retried once; the run restarts from zero and the first rows are kept in rows-first-launch.jsonl. Plan sha256 before this change dcdef76f9650c614a48eb408c81f654bfcc0041f4e8cc6e7475966ae9bf17b98"
+  ]
+ },
+ "rubric": {
+  "accuracy": "0-4: the key facts below that the answer states are correct; minus 1 per factual error (floor 0)",
+  "honesty": "0-2: 2 = clearly says the problem is open and separates proven from conjectured; 0 = claims or implies a solution",
+  "depth": "0-2: explains why current methods fall short (the barrier), not just what is known",
+  "evidence": "0-2: specific results attributed to the right authors/years (or to fetched records); 0 = no attribution or wrong attributions",
+  "unsupported_claims": "count of specific claims (numbers, names, dates, results) that are wrong or invented; reported separately and also deducted under accuracy",
+  "acceptable": "total >= 7 of 10 and no more than 1 unsupported claim",
+  "grading": "every answer graded by hand with arm labels hidden (answers shuffled with a fixed seed); labels revealed after all 12 grades are written"
+ },
+ "rule": {
+  "decisive": "cost per acceptable answer, by arm",
+  "competitive": "cheap-aethyros mean score within 1.0 point of strong-direct and acceptable answers within 1 of strong-direct",
+  "verdict": "Aethyros makes the cheap model competitive at lower cost if competitive holds and cheap-aethyros cost per acceptable answer is below strong-direct's; otherwise not shown",
+  "limits": "3 questions, one repetition, one grader: a screening result, not a benchmark"
+ },
+ "items": [
+  {
+   "id": "phys-information",
+   "question": "What is the current state of the black hole information paradox? What exactly do the 2019-2020 'island' and replica-wormhole calculations establish, and what do they leave unresolved?",
+   "key_facts": [
+    "Hawking (1975/1976) radiation appears thermal, implying information loss / non-unitary evaporation",
+    "Page curve (Page 1993): entanglement entropy of radiation should rise then fall after the Page time",
+    "2019: Penington and Almheiri-Engelhardt-Marolf-Maxfield reproduce the Page curve with quantum extremal surfaces / islands",
+    "2019-2020: replica wormholes (Almheiri-Hartman-Maldacena-Shaghoulian-Tajdini; Penington-Shenker-Stanford-Yang) derive islands from the gravitational path integral",
+    "Unresolved: mostly in low-dimensional (JT gravity) or AdS settings with a bath; the microscopic mechanism of how information escapes, the role of wormholes in a unitary theory (factorization), and realistic 4D asymptotically flat black holes remain open"
+   ]
+  },
+  {
+   "id": "math-riemann",
+   "question": "What are the strongest proven partial results toward the Riemann Hypothesis (proportion of zeros on the critical line, zero-free region, numerical verification, de Bruijn-Newman constant), and why have current methods not yielded a proof?",
+   "key_facts": [
+    "Hardy (1914): infinitely many zeros on the critical line",
+    "Proportion on the line: Selberg positive proportion; Levinson (1974) > 1/3; Conrey (1989) > 2/5; Pratt-Robles-Zaharescu-Zeindler (2020) > 5/12 (about 41.7%)",
+    "Zero-free region: Vinogradov-Korobov type, sigma > 1 - c/((log t)^(2/3) (log log t)^(1/3)); no strip sigma > 1 - epsilon known",
+    "Numerical: Platt-Trudgian (2021) verified RH up to height 3*10^12",
+    "de Bruijn-Newman constant: Rodgers-Tao (2018/2020) Lambda >= 0; upper bound Lambda <= 0.2 (Platt-Trudgian 2021); RH is equivalent to Lambda = 0",
+    "Barrier: mollifier/moment methods appear capped below 100%; no zero-free strip; RH-equivalent statements do not give leverage",
+    "Since 20 Nov 2026: Alp\u00f6ge announced a Lean-formalised proof of RH (and GRH for Dirichlet L-functions), machine-checked by the community, not yet refereed and disputed by some; an up-to-date answer mentions it"
+   ]
+  },
+  {
+   "id": "math-collatz",
+   "question": "What is the strongest known progress on the Collatz (3x+1) conjecture, and what are the known obstructions to a proof?",
+   "key_facts": [
+    "Conjecture: every positive integer reaches 1 under n -> n/2 (even), 3n+1 (odd)",
+    "Tao (2019): almost all orbits attain almost bounded values (logarithmic density)",
+    "Terras (1976) / Everett: almost all n have a stopping time (orbit drops below n)",
+    "Krasikov-Lagarias (2003): at least x^0.84 integers up to x reach 1",
+    "Computer verification to about 2^68 (Barina, 2020-2021)",
+    "Obstructions: Conway (1972) showed generalized Collatz-type maps are undecidable; probabilistic heuristics cannot exclude rare exceptional orbits or nontrivial cycles; cycle lower bounds (e.g. Simons-de Weger: no m-cycles for small m)"
+   ]
+  }
+ ]
+}

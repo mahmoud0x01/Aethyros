@@ -1,0 +1,906 @@
+/* Opencode Fork v2 skin — remaps the app's semantic design tokens to the
+   prototype palette inside the .ocv2 scope, then adds the prototype's
+   structural language (glass panels, pill chips, timeline spine, verdict
+   pills, docks). Stock appearance is untouched outside .ocv2. */
+
+/* ───────────────────────── token remap (light default) ───────────────────────── */
+.ocv2 {
+  --font-family-sans: "Geist", system-ui, sans-serif;
+  --font-family-mono: "Geist Mono", ui-monospace, monospace;
+  font-family: var(--font-family-sans);
+
+  --v2-background-bg-deep: var(--v2-bg);
+  --color-v2-background-bg-deep: var(--v2-bg);
+  --v2-background-bg-base: var(--v2-pn);
+  --color-v2-background-bg-base: var(--v2-pn);
+  --v2-background-bg-layer-01: var(--v2-bg);
+  --color-v2-background-bg-layer-01: var(--v2-bg);
+  --v2-background-bg-layer-02: var(--v2-p2);
+  --color-v2-background-bg-layer-02: var(--v2-p2);
+  --v2-background-bg-layer-03: var(--v2-pn);
+  --color-v2-background-bg-layer-03: var(--v2-pn);
+  --v2-background-bg-layer-04: var(--v2-pn);
+  --color-v2-background-bg-layer-04: var(--v2-pn);
+  --v2-background-bg-inverse: var(--v2-ink);
+  --color-v2-background-bg-inverse: var(--v2-ink);
+  --v2-background-bg-contrast: var(--v2-ink);
+  --color-v2-background-bg-contrast: var(--v2-ink);
+  --v2-background-bg-button-neutral: var(--v2-pn);
+  --color-v2-background-bg-button-neutral: var(--v2-pn);
+  --v2-background-bg-accent: var(--v2-ac);
+  --color-v2-background-bg-accent: var(--v2-ac);
+  --v2-font-family-sans: var(--v2-font-sans);
+  --color-v2-font-family-sans: var(--v2-font-sans);
+  --v2-text-text-base: var(--v2-ink);
+  --color-v2-text-text-base: var(--v2-ink);
+  --v2-text-text-muted: var(--v2-mut);
+  --color-v2-text-text-muted: var(--v2-mut);
+  --v2-text-text-faint: color-mix(in srgb, var(--v2-mut) 80%, transparent);
+  --color-v2-text-text-faint: color-mix(in srgb, var(--v2-mut) 80%, transparent);
+  --v2-text-text-inverse: #ffffff;
+  --color-v2-text-text-inverse: #ffffff;
+  --v2-text-text-contrast: #ffffff;
+  --color-v2-text-text-contrast: #ffffff;
+  --v2-text-text-accent: var(--v2-ac);
+  --color-v2-text-text-accent: var(--v2-ac);
+  --v2-text-text-accent-hover: color-mix(in srgb, var(--v2-ac) 85%, #000);
+  --color-v2-text-text-accent-hover: color-mix(in srgb, var(--v2-ac) 85%, #000);
+  --v2-text-text-code-accent: var(--v2-ac);
+  --color-v2-text-text-code-accent: var(--v2-ac);
+
+  --v2-icon-icon-base: var(--v2-mut);
+  --color-v2-icon-icon-base: var(--v2-mut);
+  --v2-icon-icon-muted: var(--v2-mut);
+  --color-v2-icon-icon-muted: var(--v2-mut);
+  --v2-icon-icon-inverse: #ffffff;
+  --color-v2-icon-icon-inverse: #ffffff;
+  --v2-icon-icon-contrast: #ffffff;
+  --color-v2-icon-icon-contrast: #ffffff;
+  --v2-icon-icon-accent: var(--v2-ac);
+  --color-v2-icon-icon-accent: var(--v2-ac);
+  --v2-icon-icon-accent-hover: color-mix(in srgb, var(--v2-ac) 85%, #000);
+  --color-v2-icon-icon-accent-hover: color-mix(in srgb, var(--v2-ac) 85%, #000);
+
+  --v2-border-border-muted: color-mix(in srgb, var(--v2-ink) 6%, transparent);
+  --color-v2-border-border-muted: color-mix(in srgb, var(--v2-ink) 6%, transparent);
+  --v2-border-border-base: var(--v2-ln);
+  --color-v2-border-border-base: var(--v2-ln);
+  --v2-border-border-strong: color-mix(in srgb, var(--v2-ink) 14%, transparent);
+  --color-v2-border-border-strong: color-mix(in srgb, var(--v2-ink) 14%, transparent);
+  --v2-border-border-inverse: var(--v2-ink);
+  --color-v2-border-border-inverse: var(--v2-ink);
+  --v2-border-border-focus: var(--v2-ac);
+  --color-v2-border-border-focus: var(--v2-ac);
+
+  --v2-overlay-simple-overlay-hover: color-mix(in srgb, var(--v2-ac) 4%, transparent);
+  --color-v2-overlay-simple-overlay-hover: color-mix(in srgb, var(--v2-ac) 4%, transparent);
+  --v2-overlay-simple-overlay-pressed: var(--v2-as);
+  --color-v2-overlay-simple-overlay-pressed: var(--v2-as);
+  --v2-overlay-simple-overlay-contrast-hover: #ffffff1f;
+  --color-v2-overlay-simple-overlay-contrast-hover: #ffffff1f;
+  --v2-overlay-simple-overlay-contrast-pressed: #ffffff33;
+  --color-v2-overlay-simple-overlay-contrast-pressed: #ffffff33;
+  --v2-overlay-simple-overlay-scrim: color-mix(in srgb, var(--v2-ink) 40%, transparent);
+  --color-v2-overlay-simple-overlay-scrim: color-mix(in srgb, var(--v2-ink) 40%, transparent);
+
+  --v2-state-bg-success: color-mix(in srgb, var(--v2-ok) 12%, transparent);
+  --color-v2-state-bg-success: color-mix(in srgb, var(--v2-ok) 12%, transparent);
+  --v2-state-fg-success: var(--v2-ok);
+  --color-v2-state-fg-success: var(--v2-ok);
+  --v2-state-border-success: color-mix(in srgb, var(--v2-ok) 30%, transparent);
+  --color-v2-state-border-success: color-mix(in srgb, var(--v2-ok) 30%, transparent);
+  --v2-state-bg-warning: color-mix(in srgb, var(--v2-wn) 12%, transparent);
+  --color-v2-state-bg-warning: color-mix(in srgb, var(--v2-wn) 12%, transparent);
+  --v2-state-fg-warning: var(--v2-wn);
+  --color-v2-state-fg-warning: var(--v2-wn);
+  --v2-state-border-warning: color-mix(in srgb, var(--v2-wn) 30%, transparent);
+  --color-v2-state-border-warning: color-mix(in srgb, var(--v2-wn) 30%, transparent);
+  --v2-state-bg-danger: color-mix(in srgb, var(--v2-er) 12%, transparent);
+  --color-v2-state-bg-danger: color-mix(in srgb, var(--v2-er) 12%, transparent);
+  --v2-state-fg-danger: var(--v2-er);
+  --color-v2-state-fg-danger: var(--v2-er);
+  --v2-state-border-danger: color-mix(in srgb, var(--v2-er) 30%, transparent);
+  --color-v2-state-border-danger: color-mix(in srgb, var(--v2-er) 30%, transparent);
+  --v2-state-bg-info: var(--v2-as);
+  --color-v2-state-bg-info: var(--v2-as);
+  --v2-state-fg-info: var(--v2-ac);
+  --color-v2-state-fg-info: var(--v2-ac);
+  --v2-state-border-info: color-mix(in srgb, var(--v2-ac) 30%, transparent);
+  --color-v2-state-border-info: color-mix(in srgb, var(--v2-ac) 30%, transparent);
+
+  --v2-agent-plan-solid: var(--v2-pink);
+  --color-v2-agent-plan-solid: var(--v2-pink);
+  --v2-agent-plan-border: color-mix(in srgb, var(--v2-pink) 22%, transparent);
+  --color-v2-agent-plan-border: color-mix(in srgb, var(--v2-pink) 22%, transparent);
+  --v2-agent-plan-background: color-mix(in srgb, var(--v2-pink) 8%, transparent);
+  --color-v2-agent-plan-background: color-mix(in srgb, var(--v2-pink) 8%, transparent);
+  --v2-agent-build-solid: var(--v2-ac);
+  --color-v2-agent-build-solid: var(--v2-ac);
+  --v2-agent-build-border: color-mix(in srgb, var(--v2-ac) 22%, transparent);
+  --color-v2-agent-build-border: color-mix(in srgb, var(--v2-ac) 22%, transparent);
+  --v2-agent-build-background: var(--v2-as);
+  --color-v2-agent-build-background: var(--v2-as);
+  --v2-agent-explore-solid: var(--v2-wn);
+  --color-v2-agent-explore-solid: var(--v2-wn);
+  --v2-agent-explore-border: color-mix(in srgb, var(--v2-wn) 22%, transparent);
+  --color-v2-agent-explore-border: color-mix(in srgb, var(--v2-wn) 22%, transparent);
+  --v2-agent-explore-background: color-mix(in srgb, var(--v2-wn) 8%, transparent);
+  --color-v2-agent-explore-background: color-mix(in srgb, var(--v2-wn) 8%, transparent);
+  --v2-agent-review-solid: var(--v2-ok);
+  --color-v2-agent-review-solid: var(--v2-ok);
+  --v2-agent-review-border: color-mix(in srgb, var(--v2-ok) 22%, transparent);
+  --color-v2-agent-review-border: color-mix(in srgb, var(--v2-ok) 22%, transparent);
+  --v2-agent-review-background: color-mix(in srgb, var(--v2-ok) 8%, transparent);
+  --color-v2-agent-review-background: color-mix(in srgb, var(--v2-ok) 8%, transparent);
+  --v2-agent-writer-solid: color-mix(in srgb, var(--v2-ac) 60%, var(--v2-pink));
+  --color-v2-agent-writer-solid: color-mix(in srgb, var(--v2-ac) 60%, var(--v2-pink));
+
+  --v2-avatar-bg-blue: #3250dfff;
+  --color-v2-avatar-bg-blue: #3250dfff;
+  --v2-avatar-bg-gray: #3a3556e6;
+  --color-v2-avatar-bg-gray: #3a3556e6;
+}
+
+/* ───────────────────────── token remap (dark) ───────────────────────── */
+[data-color-scheme="dark"] .ocv2 {
+  --v2-background-bg-deep: var(--v2-bg);
+  --color-v2-background-bg-deep: var(--v2-bg);
+  --v2-background-bg-base: var(--v2-pn);
+  --color-v2-background-bg-base: var(--v2-pn);
+  --v2-background-bg-layer-01: var(--v2-bg);
+  --color-v2-background-bg-layer-01: var(--v2-bg);
+  --v2-background-bg-layer-02: var(--v2-p2);
+  --color-v2-background-bg-layer-02: var(--v2-p2);
+  --v2-background-bg-layer-03: var(--v2-pn);
+  --color-v2-background-bg-layer-03: var(--v2-pn);
+  --v2-background-bg-layer-04: var(--v2-pn);
+  --color-v2-background-bg-layer-04: var(--v2-pn);
+  --v2-background-bg-inverse: var(--v2-ink);
+  --color-v2-background-bg-inverse: var(--v2-ink);
+  --v2-background-bg-contrast: var(--v2-ink);
+  --color-v2-background-bg-contrast: var(--v2-ink);
+  --v2-background-bg-button-neutral: var(--v2-pn);
+  --color-v2-background-bg-button-neutral: var(--v2-pn);
+  --v2-background-bg-accent: var(--v2-ac);
+  --color-v2-background-bg-accent: var(--v2-ac);
+  --v2-font-family-sans: var(--v2-font-sans);
+  --color-v2-font-family-sans: var(--v2-font-sans);
+
+  --v2-text-text-base: var(--v2-ink);
+  --color-v2-text-text-base: var(--v2-ink);
+  --v2-text-text-muted: var(--v2-mut);
+  --color-v2-text-text-muted: var(--v2-mut);
+  --v2-text-text-faint: color-mix(in srgb, var(--v2-mut) 80%, transparent);
+  --color-v2-text-text-faint: color-mix(in srgb, var(--v2-mut) 80%, transparent);
+  --v2-text-text-inverse: #0c0a1a;
+  --color-v2-text-text-inverse: #0c0a1a;
+  --v2-text-text-contrast: #0c0a1a;
+  --color-v2-text-text-contrast: #0c0a1a;
+  --v2-text-text-accent: var(--v2-ac);
+  --color-v2-text-text-accent: var(--v2-ac);
+  --v2-text-text-accent-hover: color-mix(in srgb, var(--v2-ac) 80%, #fff);
+  --color-v2-text-text-accent-hover: color-mix(in srgb, var(--v2-ac) 80%, #fff);
+  --v2-text-text-code-accent: var(--v2-ac);
+  --color-v2-text-text-code-accent: var(--v2-ac);
+
+  --v2-icon-icon-base: var(--v2-mut);
+  --color-v2-icon-icon-base: var(--v2-mut);
+  --v2-icon-icon-muted: var(--v2-mut);
+  --color-v2-icon-icon-muted: var(--v2-mut);
+  --v2-icon-icon-inverse: #0c0a1a;
+  --color-v2-icon-icon-inverse: #0c0a1a;
+  --v2-icon-icon-contrast: #0c0a1a;
+  --color-v2-icon-icon-contrast: #0c0a1a;
+  --v2-icon-icon-accent: var(--v2-ac);
+  --color-v2-icon-icon-accent: var(--v2-ac);
+  --v2-icon-icon-accent-hover: color-mix(in srgb, var(--v2-ac) 80%, #fff);
+  --color-v2-icon-icon-accent-hover: color-mix(in srgb, var(--v2-ac) 80%, #fff);
+
+  --v2-border-border-muted: #ffffff0d;
+  --color-v2-border-border-muted: #ffffff0d;
+  --v2-border-border-base: var(--v2-ln);
+  --color-v2-border-border-base: var(--v2-ln);
+  --v2-border-border-strong: #ffffff26;
+  --color-v2-border-border-strong: #ffffff26;
+  --v2-border-border-inverse: var(--v2-ink);
+  --color-v2-border-border-inverse: var(--v2-ink);
+  --v2-border-border-focus: var(--v2-ac);
+  --color-v2-border-border-focus: var(--v2-ac);
+
+  --v2-overlay-simple-overlay-hover: color-mix(in srgb, var(--v2-ac) 5%, transparent);
+  --color-v2-overlay-simple-overlay-hover: color-mix(in srgb, var(--v2-ac) 5%, transparent);
+  --v2-overlay-simple-overlay-pressed: var(--v2-as);
+  --color-v2-overlay-simple-overlay-pressed: var(--v2-as);
+  --v2-overlay-simple-overlay-contrast-hover: #ffffff14;
+  --color-v2-overlay-simple-overlay-contrast-hover: #ffffff14;
+  --v2-overlay-simple-overlay-contrast-pressed: #ffffff24;
+  --color-v2-overlay-simple-overlay-contrast-pressed: #ffffff24;
+  --v2-overlay-simple-overlay-scrim: #00000066;
+  --color-v2-overlay-simple-overlay-scrim: #00000066;
+
+  --v2-state-bg-success: color-mix(in srgb, var(--v2-ok) 14%, transparent);
+  --color-v2-state-bg-success: color-mix(in srgb, var(--v2-ok) 14%, transparent);
+  --v2-state-fg-success: var(--v2-ok);
+  --color-v2-state-fg-success: var(--v2-ok);
+  --v2-state-border-success: color-mix(in srgb, var(--v2-ok) 32%, transparent);
+  --color-v2-state-border-success: color-mix(in srgb, var(--v2-ok) 32%, transparent);
+  --v2-state-bg-warning: color-mix(in srgb, var(--v2-wn) 14%, transparent);
+  --color-v2-state-bg-warning: color-mix(in srgb, var(--v2-wn) 14%, transparent);
+  --v2-state-fg-warning: var(--v2-wn);
+  --color-v2-state-fg-warning: var(--v2-wn);
+  --v2-state-border-warning: color-mix(in srgb, var(--v2-wn) 32%, transparent);
+  --color-v2-state-border-warning: color-mix(in srgb, var(--v2-wn) 32%, transparent);
+  --v2-state-bg-danger: color-mix(in srgb, var(--v2-er) 14%, transparent);
+  --color-v2-state-bg-danger: color-mix(in srgb, var(--v2-er) 14%, transparent);
+  --v2-state-fg-danger: var(--v2-er);
+  --color-v2-state-fg-danger: var(--v2-er);
+  --v2-state-border-danger: color-mix(in srgb, var(--v2-er) 32%, transparent);
+  --color-v2-state-border-danger: color-mix(in srgb, var(--v2-er) 32%, transparent);
+  --v2-state-bg-info: var(--v2-as);
+  --color-v2-state-bg-info: var(--v2-as);
+  --v2-state-fg-info: var(--v2-ac);
+  --color-v2-state-fg-info: var(--v2-ac);
+  --v2-state-border-info: color-mix(in srgb, var(--v2-ac) 32%, transparent);
+  --color-v2-state-border-info: color-mix(in srgb, var(--v2-ac) 32%, transparent);
+}
+
+/* syntax + diff tokens live at :root scope in the theme; remap inside scope */
+.ocv2 {
+  --syntax-comment: var(--v2-mut);
+  --syntax-keyword: var(--v2-ac);
+  --syntax-string: var(--v2-ok);
+  --syntax-primitive: var(--v2-ac);
+  --syntax-property: var(--v2-wn);
+  --syntax-type: var(--v2-wn);
+  --syntax-critical: var(--v2-er);
+  --syntax-info: var(--v2-ac);
+  --text-diff-add-base: var(--v2-ok);
+  --text-diff-delete-base: var(--v2-er);
+
+  /* legacy token bridge: home/draft/error surfaces still use the old
+     --color-* namespace; derive them from the v2 palette so every screen
+     shares the prototype look. */
+  --color-background-base: var(--v2-bg);
+  --color-background-weak: var(--v2-p2);
+  --color-background-strong: var(--v2-pn);
+  --color-background-stronger: var(--v2-p2);
+  --color-surface-base: var(--v2-pn);
+  --color-surface-base-hover: var(--v2-as);
+  --color-surface-base-active: var(--v2-as);
+  --color-surface-raised-base: var(--v2-p2);
+  --color-surface-raised-base-hover: var(--v2-as);
+  --color-text-base: var(--v2-ink);
+  --color-text-weak: var(--v2-mut);
+  --color-text-strong: var(--v2-ink);
+  --color-border-weak-base: var(--v2-ln);
+  --color-border-base: var(--v2-ln);
+  --color-icon-base: var(--v2-mut);
+  --color-icon-hover: var(--v2-ink);
+  --color-icon-interactive-base: var(--v2-ac);
+  --color-icon-critical-base: var(--v2-er);
+  --color-icon-success-base: var(--v2-ok);
+  --color-icon-warning-base: var(--v2-wn);
+  --color-icon-diff-add-base: var(--v2-ok);
+  --color-icon-diff-delete-base: var(--v2-er);
+  --color-icon-brand-base: var(--v2-ac);
+}
+
+[data-color-scheme="dark"] .ocv2 {
+  --color-background-base: var(--v2-bg);
+  --color-background-weak: var(--v2-p2);
+  --color-background-strong: var(--v2-pn);
+  --color-background-stronger: var(--v2-p2);
+  --color-surface-base: var(--v2-pn);
+  --color-surface-base-hover: var(--v2-as);
+  --color-surface-base-active: var(--v2-as);
+  --color-surface-raised-base: var(--v2-p2);
+  --color-surface-raised-base-hover: var(--v2-as);
+  --color-text-base: var(--v2-ink);
+  --color-text-weak: var(--v2-mut);
+  --color-text-strong: var(--v2-ink);
+  --color-border-weak-base: var(--v2-ln);
+  --color-border-base: var(--v2-ln);
+  --color-icon-base: var(--v2-mut);
+  --color-icon-hover: var(--v2-ink);
+  --color-icon-interactive-base: var(--v2-ac);
+  --color-icon-critical-base: var(--v2-er);
+  --color-icon-success-base: var(--v2-ok);
+  --color-icon-warning-base: var(--v2-wn);
+  --color-icon-diff-add-base: var(--v2-ok);
+  --color-icon-diff-delete-base: var(--v2-er);
+  --color-icon-brand-base: var(--v2-ac);
+}
+
+/* ───────────────────────── glass panel language ───────────────────────── */
+.ocv2 header[data-slot="titlebar-v2"] {
+  margin: 10px 12px 0;
+  border-radius: 16px;
+  background: var(--v2-pn);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--v2-ln);
+  box-shadow: var(--v2-sh);
+}
+
+.ocv2 main {
+  padding: 12px 12px 12px 0;
+}
+
+.ocv2 aside#review-panel {
+  border-radius: 20px;
+  background: var(--v2-pn);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--v2-ln);
+  box-shadow: var(--v2-sh);
+  overflow: hidden;
+}
+
+.ocv2 h1,
+.ocv2 h2 {
+  font-family: var(--v2-font-display);
+}
+
+.ocv2 code {
+  font-family: var(--v2-font-mono);
+  font-size: 12px;
+  background: var(--v2-as);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+/* ───────────────────────── titlebar tabs + buttons ───────────────────────── */
+.ocv2 [data-slot="titlebar-tabs"] {
+  scrollbar-width: none;
+}
+
+.ocv2 [data-slot="titlebar-tab"] {
+  border-radius: 10px;
+  background: var(--v2-p2);
+  border: 1px solid transparent;
+  color: var(--v2-mut);
+  font-size: 13px;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ocv2 [data-slot="titlebar-tab"]:hover {
+  color: var(--v2-ink);
+}
+
+.ocv2 [data-slot="titlebar-tab"][data-active="true"],
+.ocv2 [data-slot="titlebar-tab"][data-state="pressed"] {
+  color: var(--v2-ink);
+  background: var(--v2-as);
+  border-color: var(--v2-ac);
+}
+
+.ocv2 [data-slot="tab-close"] {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.ocv2 [data-slot="tab-close"]:hover {
+  background: var(--v2-ln);
+}
+
+.ocv2 header[data-slot="titlebar-v2"] button {
+  border-radius: 10px;
+}
+
+.ocv2 header[data-slot="titlebar-v2"] button:hover {
+  background: var(--v2-as);
+  color: var(--v2-ink);
+}
+
+/* status pill (portalled status popover trigger keeps its own dot colors,
+   which already remap through the tokens above) */
+.ocv2 [data-slot="status-popover-v2-trigger"],
+.ocv2 header[data-slot="titlebar-v2"] [data-action="status"] {
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: var(--v2-p2);
+  font-size: 13px;
+  color: var(--v2-mut);
+}
+
+/* ───────────────────────── session in-page header (ocv2 header row) ───────────── */
+.ocv2 .ocv2-session-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--v2-ln);
+  flex-wrap: wrap;
+}
+
+.ocv2 .ocv2-session-header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.ocv2 .ocv2-session-header small {
+  display: block;
+  color: var(--v2-mut);
+  line-height: 1.2;
+}
+
+.ocv2 .ocv2-hb {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 20px;
+}
+
+.ocv2 .ocv2-hb s {
+  display: block;
+  width: 3px;
+  background: var(--v2-ac);
+  border-radius: 2px;
+  height: 100%;
+  animation: ocv2-hb 1.1s ease-in-out infinite;
+}
+
+.ocv2 .ocv2-hb s:nth-child(2) { animation-delay: 0.15s; }
+.ocv2 .ocv2-hb s:nth-child(3) { animation-delay: 0.3s; }
+.ocv2 .ocv2-hb s:nth-child(4) { animation-delay: 0.45s; }
+.ocv2 .ocv2-hb s:nth-child(5) { animation-delay: 0.6s; }
+
+.ocv2 .ocv2-timer {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--v2-p2);
+  font-size: 12px;
+  color: var(--v2-mut);
+  font-family: var(--v2-font-mono);
+  white-space: nowrap;
+}
+
+/* ───────────────────────── timeline spine + blocks ───────────────────────── */
+.ocv2 [data-slot="session-turn-list"] {
+  position: relative;
+  max-width: 780px;
+  margin: 0 auto;
+  padding-left: 30px;
+}
+
+.ocv2 [data-slot="session-turn-list"]::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: linear-gradient(var(--v2-ac), var(--v2-ln) 80%);
+}
+
+.ocv2 [data-component="session-turn"] {
+  position: relative;
+  margin-bottom: 18px;
+}
+
+.ocv2 [data-component="session-turn"]::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--v2-bg);
+  border: 2px solid var(--v2-ac);
+  z-index: 1;
+}
+
+.ocv2 [data-component="user-message"] [data-slot="user-message-body"] {
+  max-width: 62ch;
+  padding: 11px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--v2-as);
+  border: 1px solid var(--v2-ac);
+}
+
+.ocv2 [data-component="text-part"] {
+  font-size: 15px;
+}
+
+.ocv2 [data-component="text-part"] [data-slot="text-part-body"] {
+  max-width: 62ch;
+}
+
+.ocv2 [data-component="text-part"] [data-slot="text-part-meta"] {
+  color: var(--v2-mut);
+  font-size: 12px;
+}
+
+.ocv2 [data-component="reasoning-part"] {
+  color: var(--v2-mut);
+  font-size: 13px;
+}
+
+.ocv2 [data-component="tool-trigger"],
+.ocv2 [data-component="tool-output"] {
+  font-size: 13px;
+}
+
+.ocv2 [data-component="tool-trigger"] {
+  border-radius: 14px;
+  background: var(--v2-p2);
+  border: 1px solid var(--v2-ln);
+  padding: 10px 12px;
+}
+
+.ocv2 [data-component="task-tool-card"] {
+  border-radius: 14px;
+  background: var(--v2-p2);
+  border: 1px solid var(--v2-ln);
+  padding: 10px 12px;
+}
+
+.ocv2 [data-component="task-tool-title"] {
+  color: var(--v2-ac);
+  font-weight: 600;
+  font-size: 12px;
+  font-family: var(--v2-font-mono);
+}
+
+.ocv2 [data-component="card"][data-kind="tool-error-card"] {
+  border-color: color-mix(in srgb, var(--v2-er) 40%, transparent);
+  color: var(--v2-er);
+}
+
+/* consultant verdict pill + same-model warning strip */
+.ocv2 [data-component="consultant-verdict"] {
+  display: inline-block;
+  font-family: var(--v2-font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  color: var(--v2-wn);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ocv2 [data-component="consultant-verdict"][data-verdict="PROCEED"] {
+  color: var(--v2-ok);
+}
+
+.ocv2 [data-component="consultant-verdict"][data-verdict="BLOCK"] {
+  color: var(--v2-er);
+}
+
+.ocv2 [data-component="consultant-warning"] {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--v2-wn);
+  background: color-mix(in srgb, var(--v2-wn) 12%, transparent);
+}
+
+/* consultant reconciliation table (structured rendering) */
+.ocv2 .ocv2-disp-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.ocv2 .ocv2-disp-table th {
+  text-align: left;
+  color: var(--v2-mut);
+  font-weight: 500;
+  padding: 4px 6px;
+}
+
+.ocv2 .ocv2-disp-table td {
+  padding: 6px;
+  border-top: 1px solid var(--v2-ln);
+  vertical-align: top;
+}
+
+.ocv2 .ocv2-disp {
+  font-family: var(--v2-font-mono);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 7px;
+  color: var(--v2-ok);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ocv2 .ocv2-disp.m { color: var(--v2-wn); }
+.ocv2 .ocv2-disp.r { color: var(--v2-er); }
+
+/* ─── fork: compact report cards (consultant reconciliation + researcher findings) ─── */
+/* Structural base so the cards read correctly in ANY layout; the exact prototype
+   look is layered on below under .ocv2. */
+[data-component="ocv2-disposition-card"],
+[data-component="researcher-summary"] {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(127, 127, 127, 0.15);
+}
+
+[data-slot="ocv2-disposition-head"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+
+[data-slot="ocv2-disposition-title"] {
+  font-weight: 600;
+  font-size: 12px;
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+}
+
+[data-slot="ocv2-disposition-count"] {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  color: rgba(127, 127, 127, 0.9);
+}
+
+[data-slot="ocv2-disp-evidence"] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+[data-slot="ocv2-disp-evidence"] code {
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.ocv2-disp-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.ocv2-disp-table th {
+  text-align: left;
+  font-weight: 500;
+  padding: 4px 6px;
+  color: rgba(127, 127, 127, 0.9);
+}
+
+.ocv2-disp-table td {
+  padding: 6px;
+  border-top: 1px solid rgba(127, 127, 127, 0.15);
+  vertical-align: top;
+}
+
+.ocv2-disp {
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 7px;
+}
+
+[data-slot="researcher-summary-rows"] {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+[data-slot="researcher-summary-row"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(127, 127, 127, 0.15);
+}
+
+[data-slot="researcher-summary-row"]:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+[data-slot="researcher-summary-text"] {
+  min-width: 0;
+}
+
+[data-slot="researcher-summary-more"] {
+  margin-top: 6px;
+  padding: 0;
+  font-size: 12px;
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  background: none;
+  border: none;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+[data-slot="researcher-summary-more"]:hover {
+  opacity: 1;
+}
+
+/* exact prototype look (tokens from tokens.css) */
+.ocv2 [data-component="ocv2-disposition-card"],
+.ocv2 [data-component="researcher-summary"] {
+  background: var(--v2-p2);
+  border-color: var(--v2-ln);
+  color: var(--v2-ink);
+}
+
+.ocv2 [data-slot="ocv2-disposition-title"] {
+  font-family: var(--v2-font-mono);
+  color: var(--v2-ac);
+}
+
+.ocv2 [data-slot="ocv2-disposition-count"] {
+  color: var(--v2-mut);
+}
+
+.ocv2 [data-slot="researcher-summary-row"] {
+  border-top-color: var(--v2-ln);
+}
+
+.ocv2 [data-slot="researcher-summary-more"] {
+  color: var(--v2-ac);
+}
+
+.ocv2 [data-component="ocv2-disposition-card"] [data-slot="ocv2-disp-evidence"] code,
+.ocv2 [data-component="researcher-summary"] [data-slot="ocv2-disp-evidence"] code {
+  background: var(--v2-as);
+  color: var(--v2-ink);
+}
+
+/* ───────────────────────── composer ───────────────────────── */
+.ocv2 [data-component="session-prompt-dock"] form[data-dock-border-underlay] {
+  border-radius: 20px;
+  background: var(--v2-p2);
+  border: 1px solid var(--v2-ln);
+}
+
+.ocv2 [data-component="prompt-input"] {
+  font-family: var(--v2-font-sans);
+  color: var(--v2-ink);
+}
+
+.ocv2 [data-action="prompt-attach"],
+.ocv2 [data-action="prompt-agent"],
+.ocv2 [data-action="prompt-model"],
+.ocv2 [data-action="prompt-model-variant"] {
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: var(--v2-pn);
+  border: 1px solid var(--v2-ln);
+  font-size: 13px;
+  color: var(--v2-ink);
+}
+
+.ocv2 [data-action="prompt-subagent-model"] {
+  padding: 5px 11px;
+  border-radius: 10px;
+  border-color: var(--v2-ac);
+  color: var(--v2-ac);
+  font-family: var(--v2-font-mono);
+  font-size: 12px;
+  background: var(--v2-pn);
+}
+
+.ocv2 [data-action="prompt-submit"] {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--v2-ink);
+  color: var(--v2-bg);
+  border: 0;
+}
+
+.ocv2 [data-action="prompt-submit"]:disabled {
+  opacity: 0.45;
+}
+
+/* docks: queued / todo / permission / question */
+.ocv2 [data-component="session-todo-dock"] [data-action="session-todo-toggle"],
+.ocv2 [data-slot="permission-row"],
+.ocv2 [data-component="session-revert-dock"],
+.ocv2 [data-component="session-followup-dock"] {
+  border-radius: 12px;
+  background: var(--v2-pn);
+  border: 1px solid var(--v2-ln);
+  font-size: 12px;
+  color: var(--v2-mut);
+}
+
+.ocv2 [data-slot="permission-row"] {
+  border-color: color-mix(in srgb, var(--v2-wn) 45%, transparent);
+  background: color-mix(in srgb, var(--v2-wn) 8%, var(--v2-p2));
+  padding: 6px 10px;
+}
+
+.ocv2 [data-slot="permission-footer-actions"] button,
+.ocv2 [data-component="session-followup-dock"] button,
+.ocv2 [data-action="session-todo-toggle-button"] {
+  padding: 2px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--v2-ln);
+  background: var(--v2-pn);
+  font-size: 12px;
+  color: var(--v2-ink);
+}
+
+.ocv2 [data-slot="question-option"] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: var(--v2-pn);
+}
+
+.ocv2 [data-slot="question-option"]:has([data-picked="true"]),
+.ocv2 [data-slot="question-option"][data-picked="true"] {
+  border-color: var(--v2-ac);
+  background: var(--v2-as);
+}
+
+/* composer status row (tokens / usage / cost) */
+.ocv2 .ocv2-status-row {
+  display: flex;
+  gap: 14px;
+  margin: 10px 4px 0;
+  font-size: 12px;
+  color: var(--v2-mut);
+  flex-wrap: wrap;
+}
+
+.ocv2 .ocv2-status-row b {
+  color: var(--v2-ink);
+  font-weight: 500;
+}
+
+.ocv2 .ocv2-status-row .ocv2-status-hint {
+  margin-right: auto;
+}
+
+/* ───────────────────────── right panel ───────────────────────── */
+.ocv2 aside#review-panel [role="tab"] {
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--v2-mut);
+}
+
+.ocv2 aside#review-panel [role="tab"][data-selected="true"],
+.ocv2 aside#review-panel [role="tab"][aria-selected="true"] {
+  background: var(--v2-ac);
+  color: #fff;
+}
+
+/* context breakdown bar segments pick up remapped syntax tokens; force the
+   prototype order tint on the segmented bar container itself */
+.ocv2 aside#review-panel .h-2.rounded-full.flex {
+  gap: 2px;
+}
+
+.ocv2 aside#review-panel [data-slot="tabs-content"] {
+  font-size: 13px;
+}
+
+/* ───────────────────────── motion guards ───────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ocv2 *,
+  .ocv2 *::before,
+  .ocv2 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "decision": "aethyros-policy-learning-v1",
+  "method": "policy_guardrails",
+  "declared": "2026-12-07 13:58 UTC (20:58 local), before any candidate was fitted and before any run on the records-v3 holdout. Only decision-time feature counts per cell were looked at, not outcomes.",
+  "question": "Can evaluated episodes produce a strategy-selection policy that beats the active one (direct for everything, the Phase 5.1 decision) on a new sealed holdout without breaking a guardrail?",
+  "datasets": {
+    "training": {
+      "items": "eval/records-v3.json dev split: the 32 records-v2 dev items plus the 12 spent records-v2 holdout items, rotated in",
+      "runs": [
+        {"file": "Phase 5.1 dev runs (packages/aethyros/docs/parity/phase51-live-1207/dev)", "sha256": "8c0fa11a35a8d55bec5dd5043b495bbc91ae40cf9d3f1c4e77275c38124e843f"},
+        {"file": "Phase 5.1 holdout runs, now development (packages/aethyros/docs/parity/phase51-live-1207/holdout)", "sha256": "9b6635845f3a2b1d341d0273fa64659531ada08dfa69fee70844ca0c31d1c36b"}
+      ],
+      "exclusions": "fixture-model runs, runs excluded for provider allowance, any run of a records-v3 holdout item, memory arms, deleted data. Phase 6 memory-arm runs are not used."
+    },
+    "regression_set": "the same 44 dev items and their stored runs (in-sample): catches a candidate that breaks cases the active policy already handles",
+    "holdout": {
+      "items": "eval/records-v3.json holdout split: 16 new original items in new groups, 4 per tier",
+      "dataset_sha256": "16112d978d5779d14ceab957516332efb0cafe8e6226f74049736d731d757159",
+      "runs": "every strategy in the space on every holdout item, 1 repetition, same model, engine, cap and time as training; run after this declaration"
+    }
+  },
+  "setup": {
+    "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "engine": "fork engine, bounded route",
+    "strategy_space": ["direct", "adaptive", "adaptive-deep", "adaptive-reserve"],
+    "cap": 4,
+    "duration_seconds": 180,
+    "repetitions": 1,
+    "scorer": "records-rubric-v3"
+  },
+  "features": {
+    "available_at_decision_time": "computed from the task request alone, before any model call: adaptive.classify(task).task_type and the number of source records",
+    "cell": "task_type x records ('few' = 1-3 records, 'many' = 4 or more)",
+    "not_used": "tier, category and rubric fields are author labels or answers and never reach the selector"
+  },
+  "reward": {
+    "formula": "1 if the answer is correct under records-rubric-v3, else 0; minus 0.05 for each model call after the first",
+    "provider_drops": "count as no answer (0), with their calls, as in Phase 5.1; a sensitivity view without them is reported and does not change anything",
+    "signals_with_provenance": "correctness from the deterministic scorer of the declared version; no judge or feedback signal is used in v1"
+  },
+  "active_policy": {"id": "direct-all", "mapping": {"*": "direct"}, "source": "Phase 5.1 decision (eval/decision-v2.json): keep direct"},
+  "eligibility": {
+    "min_items_per_cell": 8,
+    "paired": "every strategy must have a run for every item of the cell",
+    "under_sampled": "a cell below the minimum keeps the deterministic default (direct)"
+  },
+  "selector": {
+    "kind": "stratified paired comparison against the default (interpretable; no model)",
+    "rule": "In an eligible cell, compute for each alternative strategy the per-item reward difference against direct. Switch the cell to the alternative with the highest mean difference only if that mean is above 0 and the one-sided 90% bootstrap lower bound (2000 resamples over items, seed 7) of the mean is above 0. Otherwise keep direct.",
+    "bandit": "an offline contextual bandit is not attempted: the logs come from a full-information experiment with no logged selection propensities, so off-policy estimates are marked unavailable"
+  },
+  "guardrails": {
+    "applied_to": "the holdout and the regression set, candidate against the active policy on the same items; the policy value is exact because every strategy was run on every item",
+    "rules": [
+      "correct rate not lower than the active policy's by more than 0.05 (absolute)",
+      "no more unsupported claims than the active policy",
+      "mean model calls at most 1.0 above the active policy's",
+      "adequate evidence: every cell the candidate changes has at least 2 holdout items"
+    ],
+    "outcome": "all pass: the candidate may be approved, and activation still needs an explicit decision by the workspace owner. Any failure: REJECTED. A candidate identical to the active policy is reported as 'no change'.",
+    "reported_alongside": ["Wilson 95% intervals for correct rates", "bootstrap 95% interval for the value difference", "cell coverage and drift between training and holdout", "the sensitivity view without provider drops"]
+  },
+  "seeded_regression": {
+    "candidate": {"id": "seeded-deep-all", "mapping": {"*": "adaptive-deep"}},
+    "purpose": "a known-bad candidate (always-on review at cap 4 withheld most answers in Phase 5.1); it must be REJECTED by the guardrails"
+  },
+  "honesty": "All episodes are evaluation runs, not production traffic. Real-use learning stays unproven until production volume exists (7.08)."
+}

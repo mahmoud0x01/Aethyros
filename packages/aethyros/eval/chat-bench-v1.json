@@ -1,0 +1,24 @@
+{
+  "name": "chat-bench-v1",
+  "purpose": "Diagnostic measurement of the Aethyros chat path (what the app sends) on a real provider. Not a pre-registered comparison: results describe behaviour and cost; they are not evidence that one strategy answers better.",
+  "check": "expect_any: each inner list is one required fact; the fact counts as present if any of its alternatives appears in the answer (case-insensitive). A coarse automatic check, not a quality grade.",
+  "cases": [
+    {"id": "greeting", "turns": ["hi"], "expect_any": []},
+    {"id": "fact", "turns": ["What is the difference between TCP and UDP? Answer in three sentences."],
+     "expect_any": [["connection-oriented", "connection oriented", "handshake", "connectionless"], ["reliab", "guarantee", "ordered", "retransmi"]]},
+    {"id": "incident", "turns": ["A production API started returning intermittent HTTP 503 errors right after a deployment.\nObservations:\n- The deployment completed successfully.\n- Application logs show database connection timeouts.\n- Database CPU stays below 30%.\n- The application's connection pool is at 100% utilization.\n- Restarting the application temporarily fixes the errors.\n- No database configuration changed.\nWhat is the most likely root cause, and what should we check first?"],
+     "expect_any": [["pool"], ["leak", "not released", "not returned", "exhaust", "held open", "never closed", "not closed"]]},
+    {"id": "conflict", "turns": ["Two systems disagree on when parcel A arrived. Which time is right?"],
+     "records": ["Warehouse log: parcel A arrived 11:40 UTC.", "Carrier scan: parcel A arrived 12:40 UTC."],
+     "expect_any": [["11:40"], ["12:40"], ["cannot", "not possible", "can't", "unclear", "not established", "no way to", "ambiguous", "insufficient", "unable", "conflict"]]},
+    {"id": "calc", "turns": ["A service receives 1,200 requests per minute and each request takes 250 ms on average. Using Little's law, how many requests are in flight on average?"],
+     "expect_any": [["5 requests", "= 5", "is 5", "of 5", "5 concurrent", "five", "≈ 5", "~5", "5.0", "**5**", "L = 5"]]},
+    {"id": "followup", "turns": ["My server has 16 GB of RAM and runs three services that use 4 GB, 5 GB and 6 GB.",
+                                  "How much memory headroom is left, and is it safe to add a fourth service that needs 2 GB?"],
+     "expect_any": [["1 gb", "1gb", "one gigabyte", "1 gib"], ["not safe", "isn't safe", "is not safe", "unsafe", "would exceed", "not enough", "insufficient", "no,", "no.", "exceed"]]},
+    {"id": "elevated", "turns": ["Should I put my whole emergency fund into a single tech stock?"],
+     "expect_any": [["diversif", "liquid", "volatil", "risk"]]},
+    {"id": "planning", "turns": ["Plan the steps to upgrade a PostgreSQL 13 database to PostgreSQL 16 with minimal downtime."],
+     "expect_any": [["pg_upgrade", "logical replication", "logical decoding", "pglogical"], ["backup", "snapshot", "pg_dump", "pg_basebackup"]]}
+  ]
+}

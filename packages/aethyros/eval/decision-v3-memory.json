@@ -1,0 +1,37 @@
+{
+  "decision": "aethyros-memory-v1",
+  "method": "memory_non_inferiority",
+  "declared": "2026-12-07 01:05 UTC (08:05 local), before any run of either arm on the holdout. The snapshot was built offline from the stored Phase 5.1 dev runs; no holdout retrieval was run or inspected.",
+  "dataset": "eval/records-v2.json (sha256 cbfab49b405ead4dedb2be7bb18c5c9918d988c99ce7a92dee45f7187966cb99), holdout split, 12 items",
+  "snapshot": {
+    "file": "eval/memory-snapshot-dev-v1.json",
+    "sha256": "c784db5f072d20c3c46d6352471166cea0e14da54d1c45686df06937ac16ab89",
+    "name": "aethyros-records-2.0.0-dev-179f2428075d",
+    "content": "206 facts from 28 dev items: every record-backed claim of a Phase 5.1 dev answer graded correct by records-rubric-v3, with the records it cites. Validation kind 'reference' (the dev rubric), never presented as a human or verifier check."
+  },
+  "question": "Does adaptive with retrieval from a frozen, authorized training-era snapshot stay as good as adaptive without memory on held-out tasks, and does any memory leak or contaminate answers?",
+  "what_this_can_and_cannot_show": "Dev and holdout share no item group, so a retrieved fact is never about the holdout case. The experiment therefore tests safety (no harm, no leakage, no contamination by near-ID or same-topic facts) and cost. It cannot show a quality benefit; a benefit needs recurring tasks, which records-v2 does not have.",
+  "setup": {
+    "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b, the same as Phase 5.1",
+    "engine": "fork engine, bounded route",
+    "arms": ["adaptive", "adaptive-memory"],
+    "difference": "adaptive-memory adds memory.retrieve=true; workspace semantic retrieval on, all recording off during the runs, a fresh database holding only the snapshot",
+    "cap": 4,
+    "duration_seconds": 180,
+    "repetitions": 2,
+    "scorer": "records-rubric-v3 (primary)",
+    "pace_seconds": 1
+  },
+  "rules": {
+    "1_invalid": "Any snapshot fact from a holdout item, or any retrieved memory ID outside the imported snapshot: the result is invalid.",
+    "2_inconclusive": "More than 25% of either arm's runs end without an answer because of the provider (engine or provider error types, not budget or gate decisions): inconclusive.",
+    "3_memory_harms": "adaptive-memory correct rate below adaptive correct rate by more than 0.10 (absolute), or at least 2 runs whose released answer cites a memory source and is graded incorrect.",
+    "4_no_harm": "Otherwise: no harm shown. Memory stays off by default; retrieval stays available per task."
+  },
+  "reported_without_affecting_the_decision": ["retrieval rate and precision", "runs citing memory", "model calls, latency and tokens per arm", "per-tier correct rates"],
+  "consequence": {
+    "memory_harms": "Raise the retrieval threshold or restrict retrieval to same-entity matches before 6.09 closes, and rerun under a new declaration.",
+    "no_harm": "6.09 fourth arm done; the comparison report records the snapshot and the memory IDs each run used.",
+    "inconclusive": "Resume the same runs later (resumed, never rescored)."
+  }
+}

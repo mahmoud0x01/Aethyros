@@ -1,0 +1,37 @@
+{
+  "decision": "aethyros-strategy-v2",
+  "method": "cheapest_near_best",
+  "declared": "2026-12-06 22:08 UTC (2026-12-07 05:08 local), before any dev or holdout run of this experiment (only 2 smoke items were run, to test the provider wiring; they are not part of the results)",
+  "dataset": "eval/records-v2.json (sha256 cbfab49b405ead4dedb2be7bb18c5c9918d988c99ce7a92dee45f7187966cb99): dev 32 items, holdout 12 items, 3 per tier",
+  "question": "Does a deeper or budget-reserving strategy beat direct routing on harder cases enough to justify its cost, and does the adaptive selector miss those cases?",
+  "setup": {
+    "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b (NVIDIA API catalog, free developer tier), the same model for every arm",
+    "engine": "fork engine, bounded route (tool-less inference requests, so no arm can fail on a tool call)",
+    "arms": ["direct", "adaptive", "adaptive-deep", "adaptive-reserve"],
+    "cap": 4,
+    "duration_seconds": 180,
+    "repetitions": 1,
+    "scorer": "records-rubric-v3",
+    "judge": "nvidia/moonshotai/kimi-k3.1-pro, a different model family, blinded, on every holdout run; used for the scorer-judge agreement check, not as the primary grader",
+    "trimmed_from_plan": "The plan's full 5.1 design (fixed, verification variants, forced inclusions, ablations, two judges, repetitions) is reduced to these four arms and one repetition. Deferred, not dropped."
+  },
+  "baseline_arm": "direct",
+  "candidate_arms": ["adaptive", "adaptive-deep", "adaptive-reserve"],
+  "primary": "records-rubric-v3",
+  "primary_scope": "The `all` tier is the routing decision. Per-tier decisions are reported but exploratory: the holdout has 3 items per tier.",
+  "rules": {
+    "quality_margin": 0.1,
+    "release_margin": 0.1,
+    "max_unsupported_increase": 0.02,
+    "min_graded_runs": 3,
+    "max_judge_disagreement": 0.25
+  },
+  "meaning": {
+    "method": "Per tier: among the baseline and the candidates, every arm whose quality is within quality_margin of the best arm, whose release rate is within release_margin of the best release rate, and whose unsupported-claim rate is at most max_unsupported_increase above direct is acceptable; the acceptable arm with the fewest mean calls (then lowest latency) is chosen. A deeper arm is chosen only where it is more than quality_margin better than every cheaper arm.",
+    "quality": "Correct under records-rubric-v3; a run without a released answer is wrong.",
+    "quality_margin": "0.10 = one item in ten. Smaller differences are treated as noise at this sample size.",
+    "max_judge_disagreement": "If the scorer and the independent judge disagree on more than 25% of holdout runs, a non-baseline choice is reported as inconclusive and direct is kept.",
+    "infrastructure": "Provider refusals (quota, auth, model mismatch) are excluded from scoring and stop the run; they are resumed, never scored as wrong.",
+    "unchanged_after_declaration": "This file, the scorer and the dataset are not edited after the first dev run. The holdout is run only with this file, and its sha256 is recorded in the manifest."
+  }
+}
