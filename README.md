@@ -35,7 +35,7 @@
   <a href="https://aethyros.com/#demo">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
-      <img src="docs/assets/warehouse-demo.gif" alt="Two Aethyros chats. Aethyros learns how to avoid counting a warehouse reservation twice, then guides the worker as it adds a CSV recovery import." width="900">
+      <img src="docs/assets/warehouse-demo-zoom.webp" alt="Two Aethyros chats. Aethyros learns how to avoid counting a warehouse reservation twice, then guides the worker as it adds a CSV recovery import." width="900">
     </picture>
   </a>
 </p>

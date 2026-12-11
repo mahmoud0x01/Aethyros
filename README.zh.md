@@ -35,7 +35,7 @@
   <a href="https://aethyros.com/#demo">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
-      <img src="docs/assets/warehouse-demo.gif" alt="两段 Aethyros 对话。Aethyros 学会如何避免重复扣减预留库存，随后指导执行模型添加 CSV 恢复导入功能。" width="900">
+      <img src="docs/assets/warehouse-demo-zoom.webp" alt="两段 Aethyros 对话。Aethyros 学会如何避免重复扣减预留库存，随后指导执行模型添加 CSV 恢复导入功能。" width="900">
     </picture>
   </a>
 </p>

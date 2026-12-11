@@ -35,7 +35,7 @@
   <a href="https://aethyros.com/#demo">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
-      <img src="docs/assets/warehouse-demo.gif" alt="Два чата Aethyros. Aethyros учится избегать двойного учёта складского резерва, а затем направляет исполнителя при добавлении импорта для восстановления данных из CSV." width="900">
+      <img src="docs/assets/warehouse-demo-zoom.webp" alt="Два чата Aethyros. Aethyros учится избегать двойного учёта складского резерва, а затем направляет исполнителя при добавлении импорта для восстановления данных из CSV." width="900">
     </picture>
   </a>
 </p>

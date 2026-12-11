@@ -35,7 +35,7 @@
   <a href="https://aethyros.com/#demo">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
-      <img src="docs/assets/warehouse-demo.gif" alt="محادثتان في Aethyros. يتعلّم Aethyros كيفية تجنّب احتساب حجز المخزون مرتين، ثم يوجّه العامل أثناء إضافة استيراد CSV لاستعادة البيانات." width="900">
+      <img src="docs/assets/warehouse-demo-zoom.webp" alt="محادثتان في Aethyros. يتعلّم Aethyros كيفية تجنّب احتساب حجز المخزون مرتين، ثم يوجّه العامل أثناء إضافة استيراد CSV لاستعادة البيانات." width="900">
     </picture>
   </a>
 </p>

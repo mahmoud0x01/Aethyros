@@ -35,7 +35,7 @@
   <a href="https://aethyros.com/#demo">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
-      <img src="docs/assets/warehouse-demo.gif" alt="Dos chats de Aethyros. Aethyros aprende a evitar que una reserva de inventario se cuente dos veces y luego guía al agente que añade una importación de recuperación desde CSV." width="900">
+      <img src="docs/assets/warehouse-demo-zoom.webp" alt="Dos chats de Aethyros. Aethyros aprende a evitar que una reserva de inventario se cuente dos veces y luego guía al agente que añade una importación de recuperación desde CSV." width="900">
     </picture>
   </a>
 </p>
