@@ -31,7 +31,14 @@
   </a>
 </p>
 
-[![Aethyros：工作者修复 CSV 导入器，Aethyros 审阅其计划并补上它遗漏的关键细节](docs/assets/hero.png)](https://aethyros.com)
+<p align="center">
+  <a href="https://aethyros.com/#demo">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
+      <img src="docs/assets/warehouse-demo.gif" alt="两段 Aethyros 对话。Aethyros 学会如何避免重复扣减预留库存，随后指导执行模型添加 CSV 恢复导入功能。" width="900">
+    </picture>
+  </a>
+</p>
 
 ---
 

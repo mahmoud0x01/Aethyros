@@ -31,7 +31,14 @@
   </a>
 </p>
 
-[![Aethyros: исполнитель чинит импорт CSV, а Aethyros проверяет его план и подсказывает упущенную деталь](docs/assets/hero.png)](https://aethyros.com)
+<p align="center">
+  <a href="https://aethyros.com/#demo">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
+      <img src="docs/assets/warehouse-demo.gif" alt="Два чата Aethyros. Aethyros учится избегать двойного учёта складского резерва, а затем направляет исполнителя при добавлении импорта для восстановления данных из CSV." width="900">
+    </picture>
+  </a>
+</p>
 
 ---
 

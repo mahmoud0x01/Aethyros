@@ -31,7 +31,14 @@
   </a>
 </p>
 
-[![Aethyros: the worker fixes a CSV importer while Aethyros reviews its plan and steps in with the one detail it missed](docs/assets/hero.png)](https://aethyros.com)
+<p align="center">
+  <a href="https://aethyros.com/#demo">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/warehouse-demo.webp">
+      <img src="docs/assets/warehouse-demo.gif" alt="Two Aethyros chats. Aethyros learns how to avoid counting a warehouse reservation twice, then guides the worker as it adds a CSV recovery import." width="900">
+    </picture>
+  </a>
+</p>
 
 ---
 
