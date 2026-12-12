@@ -44,13 +44,9 @@
 
 ### What it is
 
-Aethyros runs two models on your machine. The **worker** does your task with real tools: it reads and edits files,
-runs commands, searches and fetches the web, and uses any MCP servers you connect. **Aethyros**, its brain, watches the
-worker's session as it happens. It investigates failures in the background, reviews the plan, steps in only with
-something solid (a note, a directive, or a question for you), reviews the answer before it reaches you, and keeps what
-the session taught for the next one.
+Aethyros is a second mind watching the session. It notices when your model is stuck, looping or heading the wrong way, and steers it with cognitive reasoning that catches what a person may miss. the goal is to make same model more intelligent even without changing the model design itself
 
-- **Aethyros mode**: the worker under supervision, with memory and learning.
+- **Aethyros mode**: the worker under supervision, with memory , Learning and Congnitive reasoning for the model behaviour around your task / project .
 - **Direct mode**: the worker alone, when you want speed and nothing else.
 
 The core idea of Aethyros is **eight cognitive intelligences**: its brain is built on them, and each one wakes at the moment it is needed while the worker runs.
