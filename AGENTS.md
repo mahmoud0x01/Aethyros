@@ -34,6 +34,27 @@ supervises it, steps in and learns. Read the [README](README.md), the [developer
 - Use conventional commit messages and PR titles: `type(scope): summary`, with types `feat`, `fix`, `docs`, `chore`,
   `refactor` and `test`, and the affected package as the scope when it helps (`service`, `macos`, `linux`, `engine`).
 
+## Linux build for each macOS release
+
+- Whenever you prepare or commit a new Aethyros macOS release build, build the x86_64 Linux AppImage from the same
+  source commit on the free standard `ubuntu-24.04` runner in the public `mahmoud0x01/Aethyros` repository.
+- Use [Aethyros Linux AppImage](.github/workflows/aethyros-linux.yml). Pushing the release's `v*` tag starts the build.
+  To build before tagging, dispatch the workflow with the full SHA of the release commit already pushed to GitHub.
+  GitHub requires the workflow on the default branch before it accepts manual dispatches. From the release checkout,
+  use the existing `gh` CLI or do the same in the GitHub Actions page.
+
+  ```bash
+  gh workflow run aethyros-linux.yml --repo mahmoud0x01/Aethyros -f release_sha="$(git rev-parse HEAD)"
+  ```
+
+- Watch the run in Actions or with `gh run watch --exit-status`. Verify it succeeded and the artifact name contains
+  the macOS release commit SHA. Report the run or artifact link. GitHub keeps the AppImage for seven days. Download
+  it directly to a Linux machine if testing is needed.
+- Keep this Linux build entirely off the local Mac. Do not run `packages/desktop-linux/build.sh` there, install or
+  download Linux build dependencies, images or toolchains there, start a local Linux VM or container for this build,
+  or download the AppImage there. If GitHub cannot build it, report the blocker and keep the build remote. The local
+  macOS release build can proceed as usual.
+
 ## Style Guide
 
 ### General Principles
