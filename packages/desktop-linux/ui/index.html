@@ -15,7 +15,8 @@
         <span class="wordmark">AETHYROS</span>
       </div>
       <button id="new-chat" class="btn-new" title="New chat (Ctrl+N)"><span>＋</span> New chat <kbd>Ctrl N</kbd></button>
-      <div class="side-label">Chats</div>
+      <select id="chat-project" class="project-select" aria-label="Project for a new chat"></select>
+      <div class="side-label">Projects</div>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
       <button id="status" class="status" aria-haspopup="dialog">
         <span class="dot"></span>
@@ -36,18 +37,16 @@
       </header>
 
       <section id="thread" class="thread" aria-live="polite"></section>
+      <button id="follow-output" class="btn" hidden>Jump to latest</button>
+      <section id="delegate-focus" class="delegate-focus" hidden>
+        <header><button id="delegate-back" class="btn">← Main chat</button><span id="delegate-role"></span></header>
+        <div id="delegate-records" aria-live="polite"><div id="delegate-history"></div><div id="delegate-live"></div></div>
+      </section>
 
       <footer class="dock">
+        <div class="dock-content"><div>
         <div id="attachments" class="attachments"></div>
         <div class="composer">
-          <div class="composer-row to-row">
-            <span class="to-label">To</span>
-            <div class="seg small" id="address">
-              <button data-value="worker" class="on">Worker</button>
-              <button data-value="aethyros">Aethyros</button>
-            </div>
-            <span id="address-hint" class="hint">Aethyros watches in the background</span>
-          </div>
           <textarea id="input" rows="1" placeholder="Give the worker a task…" aria-label="Message"></textarea>
           <div class="composer-row">
             <div class="seg" id="strategy">
@@ -63,6 +62,10 @@
             <button id="send" class="send" title="Send (Enter)">↑</button>
           </div>
         </div>
+        </div></div>
+        <button id="open-composer" class="open-composer" aria-label="Open composer" title="Open composer" inert>
+          <img src="/ui/icon.png" alt="">
+        </button>
       </footer>
     </main>
 
@@ -71,12 +74,28 @@
         <button data-tab="aethyros" class="on">Aethyros</button>
         <button data-tab="memory">Memory</button>
       </div>
-      <div id="panel-body" class="panel-body"></div>
+      <details id="panel-activity"><summary>Activity</summary><div id="panel-body" class="panel-body"></div></details>
+      <div id="panel-memory" class="panel-body" hidden></div>
+      <div id="supervisor-messages" class="supervisor-messages" aria-live="polite"></div>
+      <form id="supervisor-form" class="supervisor-form">
+        <p id="supervisor-status" class="hint" role="status" hidden></p>
+        <div><textarea id="supervisor-input" aria-label="Message Aethyros" placeholder="Message Aethyros" rows="2" maxlength="4000"></textarea>
+          <button type="submit" class="send" aria-label="Send to Aethyros">↑</button></div>
+      </form>
     </aside>
   </div>
 
   <div id="popover-root"></div>
   <dialog id="settings" class="dialog"></dialog>
+  <dialog id="project-browser" class="dialog" aria-label="Open project folder">
+    <header><h3>Open project folder</h3><button class="btn" data-folder-cancel>Cancel</button></header>
+    <div class="content">
+      <form id="project-path-form"><input id="project-path" type="text" aria-label="Folder path" placeholder="Folder path"><button class="btn">Go</button></form>
+      <div id="project-folders"></div>
+      <p id="project-problem" class="hint" role="status"></p>
+      <button id="project-confirm" class="btn primary" disabled>Open Project</button>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script type="module" src="/ui/app.js"></script>
 </body>

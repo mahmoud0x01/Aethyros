@@ -6,6 +6,8 @@ import SwiftUI
 // Aethyros does. Amber and red keep their meaning (attention, failure).
 struct AethyrosPalette {
     let dark: Bool
+    var accent = UserDefaults.standard.string(forKey: AethyrosAccent.key) ?? ""
+    private var custom: UInt32? { UInt32(accent, radix: 16) }
     var canvas: Color { dark ? Color(hex: 0x0E0F11) : Color(hex: 0xF5F1E8) }
     var panel: Color { dark ? Color(hex: 0x15171A) : Color(hex: 0xFAF7F0) }
     var card: Color { dark ? Color(hex: 0x1A1C20) : Color(hex: 0xFFFDF8) }
@@ -14,18 +16,45 @@ struct AethyrosPalette {
     var ink: Color { dark ? Color(hex: 0xECE8E0) : Color(hex: 0x1C1B18) }
     var muted: Color { dark ? Color(hex: 0xA8A49C) : Color(hex: 0x6C665B) }
     var faint: Color { dark ? Color(hex: 0x77746D) : Color(hex: 0x9A9385) }
-    var hairline: Color { dark ? Color(hex: 0xD4B26A).opacity(0.12) : Color(hex: 0x1C1B18).opacity(0.07) }
+    var hairline: Color { dark ? gold.opacity(0.12) : Color(hex: 0x1C1B18).opacity(0.07) }
     /// The accent: AETHYROS gold. On ivory a deeper gold keeps text and strokes readable.
-    var gold: Color { dark ? Color(hex: 0xD4B26A) : Color(hex: 0xB8933F) }
-    var goldInk: Color { Color(hex: 0x16181B) }
+    var gold: Color { Color(hex: custom ?? (dark ? 0xD4B26A : 0xB8933F)) }
+    var goldInk: Color { custom.map { AethyrosAccent.luminance($0) > 0.179 ? .black : .white } ?? Color(hex: 0x16181B) }
     /// The filled accent (selected pills, buttons, chips) and the ink on it.
     var lime: Color { gold }
     var limeInk: Color { goldInk }
     /// Accent for strokes and text on the page.
-    var signal: Color { dark ? Color(hex: 0xD9B46C) : Color(hex: 0x9C7A31) }
+    var signal: Color {
+        guard let custom else { return Color(hex: dark ? 0xD9B46C : 0x9C7A31) }
+        return Color(hex: AethyrosAccent.readable(custom, dark: dark))
+    }
     var alert: Color { Color(hex: 0xE5484D) }
     var amber: Color { dark ? Color(hex: 0xE3A548) : Color(hex: 0xC9822A) }
     var shadow: Color { dark ? .black.opacity(0.4) : Color(hex: 0x1C1B18).opacity(0.07) }
+}
+
+enum AethyrosAccent {
+    static let key = "aethyros.accent"
+    static let presets: [(String, String)] = [("Gold", ""), ("Sky", "70B8F4"), ("Jade", "65CFAB"),
+                                              ("Lavender", "B7A2EF"), ("Rose", "F08EA9"), ("Copper", "E49763")]
+
+    static func luminance(_ hex: UInt32) -> Double {
+        let channels = [16, 8, 0].map { Double((hex >> $0) & 255) / 255 }
+        let linear = channels.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+
+    static func readable(_ hex: UInt32, dark: Bool) -> UInt32 {
+        let background = luminance(dark ? 0x1A1C20 : 0xF5F1E8)
+        let channels = [16, 8, 0].map { Double((hex >> $0) & 255) }
+        for step in 0...20 {
+            let amount = Double(step) / 20
+            let mix = channels.reduce(UInt32(0)) { ($0 << 8) | UInt32(($1 * (1 - amount) + (dark ? 255 : 0) * amount).rounded()) }
+            let value = luminance(mix)
+            if (max(background, value) + 0.05) / (min(background, value) + 0.05) >= 4.5 { return mix }
+        }
+        return dark ? 0xFFFFFF : 0x000000
+    }
 }
 
 extension Color {

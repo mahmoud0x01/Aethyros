@@ -47,6 +47,9 @@ supervises it, steps in and learns. Read the [README](README.md), the [developer
   gh workflow run aethyros-linux.yml --repo mahmoud0x01/Aethyros -f release_sha="$(git rev-parse HEAD)"
   ```
 
+- For an authorized public release, create a GitHub draft targeting the full release SHA, then dispatch with both
+  `release_sha` and `release_tag`. The standard GitHub runners build both packages and attach them and `SHA256SUMS`
+  directly to the draft. Verify all three assets before publishing the release.
 - Watch the run in Actions or with `gh run watch --exit-status`. Verify it succeeded and the artifact name contains
   the macOS release commit SHA. Report the run or artifact link. GitHub keeps the AppImage for seven days. Download
   it directly to a Linux machine if testing is needed.

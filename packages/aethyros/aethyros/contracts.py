@@ -84,6 +84,8 @@ class Task(Contract):
     # the worker (default) or Aethyros's brain directly.
     session: Identifier | None = None
     address: Literal["worker", "aethyros"] = "worker"
+    project: Annotated[str, StringConstraints(min_length=2, max_length=4096, pattern=r"^/")] | None = None
+    supervisor_history: list[Annotated[str, StringConstraints(max_length=4000)]] = Field(default_factory=list, max_length=8)
     # duo only: "direct" runs the worker alone, with no brain at all (no lenses, no recall, no learning, no gate).
     supervision: Literal["supervised", "direct"] = "supervised"
     # duo only: the reasoning level (the engine's model variant, e.g. "low", "high", "max") of the worker and of
@@ -123,8 +125,10 @@ class Task(Contract):
             raise ValueError("tasks longer than 900 s require the duo strategy")
         if self.brain is not None and self.strategy != "duo":
             raise ValueError("a brain model applies to the duo strategy only")
-        if (self.session is not None or self.address != "worker") and self.strategy != "duo":
-            raise ValueError("a worker session and an addressee apply to the duo strategy only")
+        if (self.session is not None or self.address != "worker" or self.project is not None) and self.strategy != "duo":
+            raise ValueError("a worker session, project and addressee apply to the duo strategy only")
+        if self.supervisor_history and self.address != "aethyros":
+            raise ValueError("supervisor history applies to messages addressed to Aethyros only")
         if self.supervision == "direct" and (self.strategy != "duo" or self.address != "worker" or self.brain is not None
                                              or self.brain_variant is not None):
             raise ValueError("direct supervision is a duo task for the worker alone, without a brain")

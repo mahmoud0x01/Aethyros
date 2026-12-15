@@ -181,6 +181,15 @@ class Sessions:
             await asyncio.sleep(delay)
             delay = min(delay * 2, 5)
 
+    async def child_output(self, child, handle, stop):
+        """An explicit viewer or a timed check may subscribe to one child's text and reasoning deltas."""
+        def filter_event(event):
+            data = event.get("properties") or {}
+            if (event.get("type") == "message.part.delta" and data.get("sessionID") == child
+                    and data.get("field") == "text" and isinstance(data.get("delta"), str)):
+                handle({"id": data.get("partID"), "delta": data["delta"]})
+        await self.events(filter_event, stop)
+
 
 # ---- reading a transcript ----------------------------------------------------------------------------------------------
 

@@ -15,7 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from httpx import HTTPStatusError, TransportError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -23,10 +23,11 @@ from .contracts import BACKED, Answer, Model, Source, Task
 from . import access, adaptive, cascade, duo2, evaluation, knowledge, memory, observe, policy, recompute, retrieval, strategy, worker
 from .control import REGISTRY
 from .patterns import PatternMemory
-from .sessions import Sessions, context_used, turn_start
+from .sessions import Sessions, context_used, parts, tool_card, turn_start
 from .engine import EngineCheckError, InvalidOutput, Limit, PreDispatchConnectionError, ProviderFailure, make_engine
 from .operations import METHODS, InsufficientInput, check_inputs, execute, validate_result
 from .storage import Store, TERMINAL
+from .skills import CATEGORIES, SkillLibrary
 
 
 class DuoMessage(BaseModel):
@@ -71,6 +72,19 @@ class PatternIn(BaseModel):
     cause: str = Field("", max_length=1000)
     fix: str = Field("", max_length=1000)
 
+
+class SkillAdd(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    markdown: str = Field(min_length=1, max_length=64000)
+    task_types: list[str] = Field(min_length=1, max_length=len(CATEGORIES))
+
+
+class SkillSetting(BaseModel):
+    name: str
+    task_type: str
+    enabled: bool
+
+
 def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=None):
     store = Store(os.environ["AETHYROS_DATABASE_URL"])
     token = os.environ["AETHYROS_TOKEN"]
@@ -84,9 +98,34 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
             raise ValueError("AETHYROS_TOKENS entries are name:token with distinct names and tokens of 24+ characters")
         principals[extra] = name
     directory = str(Path(os.environ["AETHYROS_WORKSPACE"]).resolve(strict=True))
+    skills = SkillLibrary(os.environ.get("AETHYROS_DATA") or Path.home() / ".aethyros")
     engine = make_engine(os.environ["AETHYROS_SERVER_URL"],os.environ["AETHYROS_SERVER_PASSWORD"],directory,
                          os.environ.get("AETHYROS_ROUTE","native"), kind=os.environ.get("AETHYROS_ENGINE"),
                          transport=engine_transport)
+    project_engines = {}
+
+    def engine_for(project):
+        if not project:
+            return engine
+        if project not in project_engines:
+            project_engines[project] = make_engine(engine.url, os.environ["AETHYROS_SERVER_PASSWORD"], project,
+                                                   engine.route, kind=engine.kind, transport=engine_transport)
+        return project_engines[project]
+
+    def existing_folder(path):
+        try:
+            folder = Path(path).expanduser().resolve(strict=True)
+            if folder.is_dir():
+                return folder
+        except (OSError, ValueError, RuntimeError):
+            pass
+        raise HTTPException(422, "Choose an existing folder on this machine.")
+
+    def project_path(path):
+        folder = existing_folder(path)
+        if knowledge.broad_folder(folder) or str(folder) == directory:
+            raise HTTPException(422, "Choose a specific project folder inside your home folder or on another drive.")
+        return str(folder)
     # Evidence acquisition (plan 4.04). AETHYROS_RETRIEVAL_FIXTURE=1 is the isolated suite's MOCK transport and resolver.
     fixture_retrieval = os.getenv("AETHYROS_RETRIEVAL_FIXTURE") == "1"
     fetcher = httpx.AsyncClient(transport=retrieval.fixture_transport() if fixture_retrieval else retrieval_transport)
@@ -125,6 +164,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                 for job in jobs:
                     job.cancel()
                 await asyncio.gather(*jobs,return_exceptions=True)
+                await asyncio.gather(*(scoped.close() for scoped in project_engines.values()))
                 await engine.close()
                 await fetcher.aclose()
 
@@ -465,12 +505,16 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                             snapshot, generate, note_iteration
                         )
                     return
-                if task.strategy == "duo" and engine.kind == "fork" and await Sessions(engine.client).available():
+                sessions = Sessions(engine_for(task.project).client)
+                if task.strategy == "duo" and engine.kind == "fork" and await sessions.available():
+                    update = partial(store.update, id)
                     # duo-v2: worker and brain as real engine sessions with the full toolset.
                     if task.session:
                         # A chat rewound to an earlier message continues from there: drop what was rewound.
-                        await Sessions(engine.client).settle(task.session)
-                    update = partial(store.update, id)
+                        if task.project and (await sessions.info(task.session)).get("directory") != task.project:
+                            update("FAILED", {"reason": "This chat's engine session belongs to another project."})
+                            return
+                        await sessions.settle(task.session)
                     update("VALIDATING")
                     update("PLANNING", {"policy": duo2.VERSION, "plan": "the worker works in its own session; Aethyros watches and steps in",
                                         "nodes": [], "remaining_dispatches": allowance, "worker": task.model.model_dump(),
@@ -480,8 +524,9 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                         owner = db.execute("SELECT principal FROM aethyros_tasks WHERE id=%s", (id,)).fetchone()["principal"]
                         wanted = {"memory": task.memory.model_dump()} if task.memory else {}
                         allow = {a: memory.wanted(db, wanted, "semantic", a) for a in ("retrieve", "record")}
-                    recall = None if task.supervision == "direct" else knowledge.Recall(knowledge.Knowledge(store, owner), **allow)
-                    answer, details = await duo2.run(task, id, sessions=Sessions(engine.client), note=note,
+                    recall = None if task.supervision == "direct" else knowledge.Recall(
+                        knowledge.Knowledge(store, owner, project=task.project, contextual=True), **allow)
+                    answer, details = await duo2.run(task, id, sessions=sessions, note=note,
                                                      patterns=PatternMemory(store), recall=recall,
                                                      late=partial(store.note_late, id),
                                                      deadline=time.monotonic() + (deadline - clock.time()))
@@ -492,6 +537,9 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                     return
                 if task.strategy == "duo":
                     update = partial(store.update, id)
+                    if task.project:
+                        update("FAILED", {"reason": "The engine could not open this project."})
+                        return
                     update("VALIDATING")
                     update("PLANNING", {"policy": worker.VERSION, "plan": "the worker solves step by step; Aethyros supervises",
                                         "nodes": [{"name": "worker_1", "dependencies": []}], "remaining_dispatches": allowance,
@@ -676,6 +724,10 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         return task.model_copy(update={"sources": [*task.sources, *extra]}), uses
 
     def admit(task, idempotency_key, clarifies=None, principal="local"):
+        if task.project:
+            if principal != "local":
+                raise HTTPException(403, "Project folders are available to the local workspace owner.")
+            task = task.model_copy(update={"project": project_path(task.project)})
         if engine.route_for(task.model) == "native" and ("max_output_tokens" in task.model_fields_set or task.max_total_output_tokens is not None):
             raise HTTPException(422,"the native provider route cannot guarantee a requested output-token cap")
         if any(s.id.startswith("memory.") for s in task.sources):
@@ -710,6 +762,60 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                      principal:str=Depends(throttle("tasks"))):
         return admit(task, idempotency_key, principal=principal)
 
+    @api.get("/v1/projects/folders")
+    def project_folders(path: str = "~", principal: str = Depends(authenticate)):
+        if principal != "local":
+            raise HTTPException(403, "Project folders are available to the local workspace owner.")
+        folder = existing_folder(path)
+        try:
+            children = sorted((p.name for p in folder.iterdir() if not p.name.startswith(".") and p.is_dir()), key=str.casefold)
+        except OSError:
+            raise HTTPException(422, "Aethyros could not read this folder.") from None
+        return {"path": str(folder), "parent": str(folder.parent), "folders": children,
+                "selectable": not knowledge.broad_folder(folder) and str(folder) != directory}
+
+    def skill_owner(principal: str = Depends(authenticate)):
+        if principal != "local":
+            raise HTTPException(403, "Skills are managed by the local workspace owner.")
+
+    @api.get("/v1/skills", dependencies=[Depends(skill_owner)])
+    def skill_catalog(task_type: str | None = None):
+        return {"skills": skills.catalog(task_type),
+                "task_types": [{"id": key, "label": value[0]} for key, value in CATEGORIES.items()]}
+
+    @api.post("/v1/skills/import", dependencies=[Depends(skill_owner)])
+    def skill_import():
+        return {"imported": skills.import_local()}
+
+    @api.get("/v1/skills/route", dependencies=[Depends(skill_owner)])
+    def skill_route(task: Annotated[str, Query(min_length=1, max_length=4000)], task_type: str | None = None):
+        if task_type is not None and task_type not in CATEGORIES:
+            raise HTTPException(422, "Unknown task type.")
+        return skills.route(task, task_type)
+
+    @api.get("/v1/skills/read", dependencies=[Depends(skill_owner)])
+    def skill_read(name: str, resource: str = "SKILL.md", offset: Annotated[int, Query(ge=0)] = 0, task_type: str | None = None):
+        try:
+            return skills.read(name, resource, offset, task_type)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+
+    @api.put("/v1/skills/settings", dependencies=[Depends(skill_owner)])
+    def skill_setting(body: SkillSetting):
+        try:
+            skills.configure(body.name, body.task_type, body.enabled)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"enabled": body.enabled}
+
+    @api.post("/v1/skills", status_code=201, dependencies=[Depends(skill_owner)])
+    def skill_add(body: SkillAdd):
+        try:
+            skills.add(body.name, body.markdown, body.task_types)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"name": body.name}
+
     @api.post("/v1/tasks/{id}/clarify",status_code=202)
     async def clarify(id:str,task:Task,idempotency_key:Annotated[str,Header(min_length=1,max_length=128)],
                       principal:str=Depends(throttle("tasks"))):
@@ -729,7 +835,10 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
 
     @api.post("/v1/tasks/{id}/messages", status_code=202)
     def message(id:str, body:DuoMessage, principal:str=Depends(authenticate)):
-        live(id, principal).message(body.text, body.to, body.attachments)
+        control = live(id, principal)
+        if body.to == "aethyros" and (control.aethyros_hook is None or control.demoted):
+            raise HTTPException(409, "Aethyros can answer in the sidebar after this turn ends.")
+        control.message(body.text, body.to, body.attachments)
         return {"delivered": body.to}
 
     @api.post("/v1/tasks/{id}/control", status_code=202)
@@ -793,7 +902,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
              if e["kind"] == "duo.session" and e["detail"].get("role") == "worker"), None)
         if not session or engine.kind != "fork":
             return {"session": None, "message": None, "files": 0, "additions": 0, "deletions": 0, "tracked": False}
-        sessions = Sessions(engine.client)
+        sessions = Sessions(engine_for((row["input"] or {}).get("project")).client)
         try:
             if await sessions.busy(session):
                 raise HTTPException(409, "the worker is still running in this chat; stop it first")
@@ -819,6 +928,68 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
             (e["detail"].get("session") for e in store.trace(id, 0)
              if e["kind"] == "duo.session" and e["detail"].get("role") == "worker"), None)
 
+    async def delegate_sessions(id, session, principal):
+        row = require(id, principal)
+        parent = chat_session(id, row)
+        if not parent or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session):
+            raise HTTPException(404, "No subagent in this turn.")
+        with store.connect() as db:
+            recorded = db.execute("""SELECT 1 FROM aethyros_events
+                                     WHERE task_id=%s AND kind='duo.delegate' AND detail->>'session'=%s LIMIT 1""",
+                                  (id, session)).fetchone()
+        if not recorded:
+            raise HTTPException(404, "No subagent in this turn.")
+        sessions = Sessions(engine_for((row["input"] or {}).get("project")).client)
+        try:
+            child = await sessions.info(session)
+            if child.get("parentID") != parent:
+                raise HTTPException(404, "No subagent in this turn.")
+        except HTTPStatusError as error:
+            raise HTTPException(404 if error.response.status_code == 404 else 502, "Could not open this subagent session.") from None
+        except TransportError:
+            raise HTTPException(502, "The engine did not answer.") from None
+        return sessions
+
+    @api.get("/v1/tasks/{id}/delegates/{session}")
+    async def delegated_session(id: str, session: str, principal: str = Depends(authenticate)):
+        sessions = await delegate_sessions(id, session, principal)
+        records = await sessions.messages(session)
+        entries = []
+        for info, part in parts(records):
+            kind = part.get("type")
+            if kind in ("text", "reasoning") and part.get("text"):
+                entries.append({"id": part["id"], "kind": kind, "role": info.get("role"), "text": part["text"][:24000]})
+            if kind == "tool":
+                entries.append({"id": part["id"], "kind": "tool", "role": info.get("role"), "tool": tool_card(part)})
+        return {"entries": entries}
+
+    @api.get("/v1/tasks/{id}/delegates/{session}/stream")
+    async def delegated_stream(id: str, session: str, principal: str = Depends(authenticate)):
+        sessions = await delegate_sessions(id, session, principal)
+
+        async def watch():
+            pending = asyncio.Queue(maxsize=256)
+
+            def receive(delta):
+                if pending.full():
+                    pending.get_nowait()
+                pending.put_nowait(delta)
+
+            listener = asyncio.create_task(sessions.child_output(session, receive, lambda: False))
+            try:
+                yield ": listening\n\n"
+                while not listener.done():
+                    try:
+                        delta = await asyncio.wait_for(pending.get(), 15)
+                        yield "data: " + json.dumps(delta) + "\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": heartbeat\n\n"
+            finally:
+                listener.cancel()
+                await asyncio.gather(listener, return_exceptions=True)
+
+        return StreamingResponse(watch(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
     @api.get("/v1/tasks/{id}/context")
     async def context(id: str, principal: str = Depends(authenticate)):
         """How full the chat's context is now: the worker session this turn ran in, measured against its model's
@@ -827,7 +998,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         session = chat_session(id, row)
         if not session or engine.kind != "fork":
             return {"session": None, "used": 0, "limit": None}
-        sessions = Sessions(engine.client)
+        sessions = Sessions(engine_for((row["input"] or {}).get("project")).client)
         model = Model.model_validate((row["input"] or {}).get("model") or {})
         try:
             used = context_used(await sessions.messages(session))
@@ -845,7 +1016,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         session = chat_session(id, row)
         if not session or engine.kind != "fork":
             raise HTTPException(409, "this chat has no worker session to compact")
-        sessions = Sessions(engine.client)
+        sessions = Sessions(engine_for((row["input"] or {}).get("project")).client)
         model = Model.model_validate((row["input"] or {}).get("model") or {})
         try:
             if await sessions.busy(session):

@@ -87,7 +87,8 @@ PROGRESS_HINTED = 75             # ... sooner when Aethyros holds a hint from me
 PROGRESS_EVERY = 240             # seconds between progress checks
 PROGRESS_MAX = 4
 TOOL_RECALLS = 3                 # projects recognized from the worker's tool calls per turn
-# the attention budget: X spends its time where it changes the outcome.
+DELEGATE_CHECK_AFTER = 600       # seconds before Aethyros may read a delegated session
+# The attention budget: X spends its time where it changes the outcome.
 URGENT = {"gate", "chat", "ask", "learn"}          # the user or the worker is waiting: these never wait for a slot
 RANK = {"high": 3, "normal": 2, "low": 1}
 LENS_PRIORITY = {"stuck": "high", "progress": "high", "budget": "high", "recall": "high",
@@ -141,6 +142,12 @@ ROLE = ("You are Aethyros, the lead of a two-agent team. A worker agent does the
         "something the worker needs; needless interruptions slow the team down. You may search Aethyros's memory with "
         "aethyros_memory_search and aethyros_pattern_search; aethyros_ask is the worker's tool, not yours. ")
 LENSES = {
+    "delegate_prompt": (ROLE + "Check the main worker's delegation prompt against the user task and evidence in the main "
+                        "session. Review scope, role, assumptions, and the expected result. Do not inspect the child session. "
+                        "Suggest a correction to the main worker only if concrete evidence shows the prompt will cause a problem.", {"none", "note"}),
+    "delegate_progress": (ROLE + "A child has been running for at least ten minutes. Compare the supplied recent child trace "
+                          "with its launch prompt. Check whether it is on track or blocked. Cite concrete evidence and advise "
+                          "the main worker only if it can help. Do not contact or steer the child.", {"none", "note"}),
     "abstraction": (ROLE + "Lens: abstraction (02) and metareasoning (08). The conversation has just started. Name the "
                     "underlying principle or the general pattern this task is an instance of, and the approach it "
                     "suggests, in two or three sentences, as a note; 'none' if the task is trivial.", {"none", "note"}),
@@ -177,9 +184,12 @@ LENSES = {
              "or hides a problem; ask the user only if the request is ambiguous in a way that changes the answer.",
              {"release", "block", "ask_user"}),
     "recall": (ROLE + "Lens: pattern recognition (01) over Aethyros's memory. Aethyros found memories that may concern this "
-               "task ('memory' in the digest: each with its kind, when it was learned, and what changed since). Judge "
-               "whether each really applies to what the user asked. If one saves the worker real work now (what is known "
-               "about the subject, or the way a very similar problem was solved), hand it over as 'note': a compact "
+               "task ('memory' in the digest: each with its kind, when it was learned, and when it applies). For a principle "
+               "or technique learned on another project, compare its preconditions with this task and use read-only tools to "
+               "check relevant details in the current project when needed. Cite concrete evidence from this task. A shared "
+               "home, parent folder, filename or keyword does not establish a connection. Hand over only the transferable "
+               "principle, not claims about the current project inferred from the old one. If it saves the worker real work "
+               "now, hand it over as 'note': a compact "
                "briefing with its date, and what must be re-checked. If it would help only if the worker struggles (a "
                "technique or principle for a harder moment), keep it as 'hold' with the hint in message. Otherwise "
                "'none'. List the ids you use in memories.", {"none", "note", "hold"}),
@@ -208,7 +218,7 @@ LENSES = {
               "it applies). Only what the transcript shows, with evidence; nothing trivial; an empty list is fine. "
               "Do not use tools unless a fact needs a quick check.", set()),
 }
-BACKGROUND = {"abstraction", "causal", "pattern", "systems", "plan"}
+BACKGROUND = {"abstraction", "causal", "pattern", "systems", "plan", "delegate_prompt", "delegate_progress"}
 DuoLens = {"stuck": "Loop check", "progress": "Progress check", "ask": "The worker's question", "gate": "Answer review"}
 
 WORKER = ("You work in a team with Aethyros, the team's lead. Aethyros watches this session in the background and steps in "
@@ -341,6 +351,9 @@ class Runtime:
         self.gated = None
         self.gate_ran = False
         self.messages = []
+        self.supervisor_replies = []
+        self.delegates = {}
+        self.delegate_checks = set()
         self.started = time.monotonic()
         # the live stream, questions, the plan, failures.
         self.kinds = {}                  # part id -> "reasoning" | "text" (from the event stream)
@@ -417,12 +430,13 @@ class Runtime:
         answered = None
         while True:
             if control.stopped:
-                await self.sessions.abort(self.worker)
+                await self.abort_sessions()
                 return self.release(answered, [f"Stopped by {control.stopped['by']}: {control.stopped['reason']}"])
             await self.follow_pause()
             await self.relay()
             self.messages = await self.sessions.messages(self.worker)
             self.stream(self.messages)
+            self.check_slow_delegates()
             self.track_context(self.messages)
             await self.questions()
             while self.to_recognize:
@@ -430,7 +444,7 @@ class Runtime:
                     control.add_note(briefing)
             await self.permissions()
             if time.monotonic() > self.deadline - 20:
-                await self.sessions.abort(self.worker)
+                await self.abort_sessions()
                 text, _ = last_text(self.messages)
                 return self.release(text or answered, ["The time limit ended the work before it finished."])
             self.budget()
@@ -443,6 +457,9 @@ class Runtime:
                 continue
             if "ask" in self.pending.values() or control.worker_notes or (control.directive and not control.directive.get("sent")):
                 # Aethyros is answering the worker (aethyros_ask), or has something for it: the turn is not over yet.
+                await asyncio.sleep(POLL)
+                continue
+            if any(row["status"] == "running" for row in self.delegates.values()):
                 await asyncio.sleep(POLL)
                 continue
             text, error = last_text(self.messages)
@@ -584,11 +601,12 @@ class Runtime:
         Returns the saved memories (cards)."""
         turn = self.messages[self.history:]
         final, _ = last_text(turn)
-        touched = []
+        touched = [self.task.project] if self.task.project else []
         for text in [self.task.objective] + [v["target"] for v in self.views]:
             for anchor in K.anchors(text, limit=4):
                 root = K.project_root(anchor) if anchor.startswith("/") else anchor
-                if root not in touched:
+                if root and root not in touched and (not self.task.project or
+                        K.relation(self.task.project, root) in ("same", "inside")):
                     touched.append(root)
         touched = touched[:6]
         store = self.memory.knowledge
@@ -615,6 +633,10 @@ class Runtime:
                 self.note("duo.memory.refused", {"kind": lesson.kind, "title": lesson.title[:200], "rule": problem})
                 continue
             anchors = K.subject_anchors(lesson.subject) if lesson.kind == "knowledge" or K.anchors(lesson.subject) else []
+            if self.task.project:
+                anchors = [a for a in anchors if K.relation(self.task.project, a) in ("same", "inside")]
+                if self.task.project not in anchors:
+                    anchors.append(self.task.project)
             local = next((a for a in anchors if a.startswith("/")), None)
             fp = await asyncio.to_thread(K.fingerprint, local) if lesson.kind == "knowledge" and local else None
             sources = [s for s in lesson.sources if s in related] + ([eid] if lesson.kind == "abstraction" else [])
@@ -729,6 +751,8 @@ class Runtime:
                     if done:
                         self.seen[pid] = "done"
             elif kind == "tool":
+                if part.get("tool") == "task":
+                    self.record_delegate(part)
                 status = (part.get("state") or {}).get("status")
                 if status in ("pending",):
                     continue
@@ -771,6 +795,8 @@ class Runtime:
         if kind == "message.part.updated":
             part = props.get("part") or {}
             session, pid = part.get("sessionID"), part.get("id")
+            if session == self.worker and part.get("type") == "tool" and part.get("tool") == "task" and self.seen.get(pid) != "history":
+                self.record_delegate(part)
             if part.get("type") not in ("reasoning", "text") or not pid or self.seen.get(pid) == "history":
                 return
             if session == self.worker or session in self.brain_live:
@@ -835,6 +861,40 @@ class Runtime:
 
     # ---- questions to the user ------------------------------------------------------------------------------
 
+    def record_delegate(self, part):
+        state = part.get("state") or {}
+        data, meta = state.get("input") or {}, state.get("metadata") or {}
+        previous = self.delegates.get(part.get("id"))
+        child = meta.get("sessionId") or (previous or {}).get("session")
+        if not child:
+            return
+        role = str(data.get("subagent_type") or "subagent")
+        status = "running" if meta.get("background") or state.get("status") == "running" else state.get("status", "running")
+        if state.get("status") == "error":
+            status = "error"
+        row = {"id": part["id"], "session": child, "role": role.removeprefix("aethyros-"),
+               "title": str(data.get("description") or state.get("title") or "Delegated task")[:200],
+               "prompt": str(data.get("prompt") or "")[:4000], "status": status,
+               "started": (state.get("time") or {}).get("start") or (previous or {}).get("started") or int(time.time() * 1000)}
+        if row == previous or (previous and previous["status"] in ("completed", "error") and status == "running"):
+            return
+        self.delegates[part["id"]] = row
+        self.note("duo.delegate", row)
+        if previous is None and row["prompt"]:
+            self.spawn("delegate_prompt", f"the worker delegated {row['title']}", delegate=row)
+
+    def check_slow_delegates(self):
+        if self.solo or self.control.demoted:
+            return
+        for key, row in self.delegates.items():
+            if row["status"] == "running" and key not in self.delegate_checks and time.time() - row["started"] / 1000 >= DELEGATE_CHECK_AFTER:
+                self.delegate_checks.add(key)
+                self.spawn("delegate_progress", f"{row['title']} is still running after ten minutes", delegate=row)
+
+    async def abort_sessions(self):
+        active = {row["session"] for row in self.delegates.values() if row["status"] == "running"}
+        await asyncio.gather(*(self.sessions.abort(session) for session in {self.worker, *active}))
+
     async def questions(self):
         """Relays answers to the engine's question tool, and shows new questions from the worker or the brain."""
         control = self.control
@@ -853,7 +913,7 @@ class Runtime:
             pending = await self.sessions.questions()
         except Exception:
             return
-        ours = {self.worker} | set(self.brain_live) | self.brain_sessions
+        ours = {self.worker} | set(self.brain_live) | self.brain_sessions | {row["session"] for row in self.delegates.values()}
         for request in pending or []:
             rid, session = request.get("id"), request.get("sessionID")
             if not rid or session not in ours or rid in self.asked:
@@ -964,6 +1024,10 @@ class Runtime:
             if not anchor.startswith("/"):
                 continue
             root = K.project_root(anchor)
+            if not root:
+                continue
+            if root != self.task.project and not K.has_project_marker(root):
+                continue
             if any(K.relation(seen, root) in ("same", "inside") for seen in self.recalled + self.to_recognize):
                 continue
             self.to_recognize.append(root)
@@ -1011,12 +1075,13 @@ class Runtime:
             pending = await self.sessions.permissions()
         except Exception:
             return
-        ours = {self.worker} | self.brain_sessions
+        delegates = {row["session"] for row in self.delegates.values()}
+        ours = {self.worker} | self.brain_sessions | delegates
         for request in pending or []:
             rid, session = request.get("id"), request.get("sessionID")
             if session not in ours or rid in self.control.permissions:
                 continue
-            who = "worker" if session == self.worker else "aethyros"
+            who = "worker" if session == self.worker else "subagent" if session in delegates else "aethyros"
             detail = {"id": rid, "who": who, "tool": request.get("permission") or request.get("type") or "",
                       "patterns": (request.get("patterns") or [])[:4], "title": str(request.get("title") or request.get("metadata") or "")[:300]}
             if call := (request.get("tool") or {}).get("callID"):
@@ -1042,7 +1107,9 @@ class Runtime:
         Returns the briefing for the worker ('' when there is none)."""
         if self.memory is None or not self.memory.retrieve:
             return ""
-        wanted = K.anchors(text)
+        wanted = [a for a in K.anchors(text) if not a.startswith("/") or not K.broad_folder(a)]
+        if self.task.project and self.task.project not in wanted:
+            wanted.insert(0, self.task.project)
         self.recalled += [a for a in wanted if a not in self.recalled] or ([text] if trigger == "tool" else [])
         try:
             subjects = await asyncio.to_thread(self.memory.subjects, text, self.worker)
@@ -1175,6 +1242,7 @@ class Runtime:
             data["final_message"] = proposed[:6000]
         if user_text is not None:
             data["user_says_to_aethyros"] = user_text[:4000]
+            data["earlier_supervisor_chat"] = [*self.task.supervisor_history, *self.supervisor_replies][-8:]
         if question:
             data["worker_asks"] = {"question": question[:2000], "tried": (tried or "")[:2000]}
         if memory:
@@ -1186,7 +1254,7 @@ class Runtime:
         return data
 
     async def consult(self, lens, reason, issue=None, proposed=None, user_text=None, memory=None, question=None, tried=None,
-                      learn=None, priority=None):
+                      learn=None, priority=None, delegate=None):
         """One X investigation in its own session, streamed live. Returns a validated Verdict (Lessons for the learn
         lens) or None."""
         self.consults += 1
@@ -1207,6 +1275,20 @@ class Runtime:
             session = await self.sessions.create(f"[Aethyros] brain: {lens}", parent=self.worker)
             self.brain_sessions.add(session)
             body = learn if learn is not None else self.digest(proposed, record, user_text, memory, question, tried)
+            if delegate is not None:
+                body["delegation"] = {key: delegate[key] for key in ("role", "title", "prompt")}
+                if lens == "delegate_progress":
+                    current = self.delegates.get(delegate["id"])
+                    if not current or current["status"] != "running":
+                        self.note("duo.x.done", {"consult": cid, "lens": lens, "outcome": "finished"})
+                        return None
+                    body["delegation"]["recent_activity"] = transcript(await self.sessions.messages(delegate["session"]), 10000)
+                    live = []
+                    try:
+                        await asyncio.wait_for(self.sessions.child_output(delegate["session"], lambda part: live.append(part["delta"]), lambda: False), 4)
+                    except asyncio.TimeoutError:
+                        pass
+                    body["delegation"]["recent_live_output"] = "".join(live)[-4000:]
             if allowance:
                 body = {**body, "attention": {
                     "priority": level, "seconds": int(allowance[0]), "tool_calls": allowance[1],
@@ -1276,12 +1358,14 @@ class Runtime:
             return None
         self.note("duo.intervention", {"consult": cid, "lens": lens, "background": background, **verdict.model_dump()})
         if lens == "chat":
+            self.supervisor_replies.extend([f"You: {user_text}", f"Aethyros: {verdict.reply}"])
+            self.supervisor_replies = self.supervisor_replies[-8:]
             self.note("duo.x.reply", {"consult": cid, "text": verdict.reply})
         self.note("duo.x.done", {"consult": cid, "lens": lens, "outcome": verdict.action})
         if verdict.action == "ask_user" and lens != "gate":
             self.ask_user(verdict, lens, cid)
         elif lens == "recall":
-            self.settle_recall(verdict, cid)
+            self.settle_recall(verdict, cid, {row["id"] for row in (memory or [])})
         elif background:
             self.settle_background(lens, verdict, record, cid)
         elif lens in ("stuck", "budget", "chat", "progress") and proposed is None:
@@ -1314,7 +1398,13 @@ class Runtime:
                     card = tool_card(part)
                     self.note("duo.x.tool", {"consult": cid, "lens": lens, **{k: card.get(k) for k in ("tool", "kind", "title", "path", "command", "status")}})
 
-    def settle_recall(self, verdict, cid):
+    def settle_recall(self, verdict, cid, candidates):
+        if verdict.action in ("hold", "note") and (not verdict.memories or not set(verdict.memories) <= candidates):
+            self.note("duo.held", {"lens": "recall", "reason": "the check did not identify a matching memory"})
+            return
+        if verdict.action == "note" and (not verdict.evidence or verdict.confidence < CONFIDENT):
+            self.note("duo.held", {"lens": "recall", "reason": "the check did not substantiate the connection to this task"})
+            return
         if verdict.action == "hold":
             self.hints.append({"hint": verdict.message, "memories": list(verdict.memories), "why": verdict.reason})
             self.note("duo.memory.held", {"consult": cid, "message": verdict.message, "memories": list(verdict.memories),

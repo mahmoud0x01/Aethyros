@@ -163,6 +163,8 @@ struct AethyrosSettings: View {
     @AppStorage(AethyrosCompaction.key) private var compactAt = 0.8
     @AppStorage(AethyrosPermissions.key) private var permissionMode = "ask"
     @State private var pickingBrain = false
+    @State private var settingsTab = "General"
+    @AppStorage(AethyrosAccent.key) private var accent = ""
 
     private var brainName: String {
         let brain = AethyrosBrain.decode(brainRaw)
@@ -172,8 +174,38 @@ struct AethyrosSettings: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            Picker("Settings section", selection: $settingsTab) {
+                ForEach(["General", "Appearance", "Skills"], id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.top, 12)
+            if settingsTab == "Skills" {
+                AethyrosSkillsSettings(store: store)
+            } else if settingsTab == "Appearance" {
+                Form {
+                    Section("Appearance") { Toggle("Dark appearance", isOn: $dark) }
+                    Section("Accent color") {
+                        HStack(spacing: 12) {
+                            ForEach(AethyrosAccent.presets, id: \.0) { name, value in
+                                Button { accent = value } label: {
+                                    Circle().fill(Color(hex: UInt32(value, radix: 16) ?? 0xD4B26A))
+                                        .frame(width: 26, height: 26)
+                                        .overlay {
+                                            if accent == value { Circle().strokeBorder(.primary, lineWidth: 2).padding(-3) }
+                                        }
+                                }.buttonStyle(.plain).help(name).accessibilityLabel(name)
+                            }
+                        }.padding(.vertical, 4)
+                        ColorPicker("Custom accent", selection: Binding(get: {
+                            Color(hex: UInt32(accent, radix: 16) ?? 0xD4B26A)
+                        }, set: { color in
+                            guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+                            accent = String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
+                                            Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
+                        }), supportsOpacity: false)
+                    }
+                }.formStyle(.grouped)
+            } else {
             Form {
-                Section("Appearance") { Toggle("Dark appearance", isOn: $dark) }
                 Section {
                     HStack {
                         Text("Brain model")
@@ -276,6 +308,8 @@ struct AethyrosSettings: View {
                 }
             }
             .formStyle(.grouped)
+            }
+            }
             .navigationTitle("Aethyros settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done).keyboardShortcut(.defaultAction) } }
         }

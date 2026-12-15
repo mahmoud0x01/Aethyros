@@ -173,23 +173,38 @@ final class LocalSidecar {
                 // Dual-brain Aethyros: the worker and Aethyros's brain are full agents with the engine's tools,
                 // the user's MCP servers and skills. Changing files, running commands and driving the browser ask the
                 // user first (cards in Aethyros's group chat); reading, searching and fetching do not.
-                let guarded: [String: String] = ["edit": "ask", "bash": "ask", "browse_*": "ask", "browser_*": "ask"]
+                let skillWrite = ["aethyros_skills_add_skill": "ask", "aethyros_add_skill": "ask"]
+                let guarded = ["edit": "ask", "bash": "ask", "browse_*": "ask", "browser_*": "ask"].merging(skillWrite) { _, new in new }
+                let delegation = ["*": "deny", AethyrosAgent.researcher: "allow", AethyrosAgent.implementer: "allow"]
+                var workerPermission: [String: Any] = guarded
+                workerPermission["task"] = delegation
+                var directPermission: [String: Any] = skillWrite
+                directPermission["task"] = delegation
+                let noDelegation = guarded.merging(["task": "deny"]) { _, new in new }
                 // Each agent carries Aethyros's own prompt, in place of the engine's stock one.
                 agents[AethyrosAgent.worker] = ["description": "Aethyros worker: does the user's task under Aethyros's supervision",
-                                                "mode": "subagent", "hidden": true, "permission": guarded, "prompt": AethyrosAgent.base]
+                                                "mode": "subagent", "hidden": true, "permission": workerPermission, "prompt": AethyrosAgent.base + AethyrosAgent.delegation]
                 agents[AethyrosAgent.brain] = ["description": "Aethyros brain: investigates in the background and supervises the worker",
-                                               "mode": "subagent", "hidden": true, "permission": guarded, "prompt": AethyrosAgent.base]
+                                               "mode": "subagent", "hidden": true, "permission": noDelegation, "prompt": AethyrosAgent.base]
                 agents[AethyrosAgent.direct] = ["description": "Aethyros Direct: the worker alone, no supervision",
-                                                "mode": "subagent", "hidden": true, "prompt": AethyrosAgent.base]
+                                                "mode": "subagent", "hidden": true, "permission": directPermission, "prompt": AethyrosAgent.base + AethyrosAgent.delegation]
+                agents[AethyrosAgent.researcher] = ["description": "Read-only researcher. Reports evidence and uncertainty.",
+                    "mode": "subagent", "permission": noDelegation.merging(["edit": "deny", "bash": "deny"]) { _, new in new },
+                    "prompt": AethyrosAgent.base + "\nInvestigate the brief. Report concrete evidence and what remains uncertain. Do not edit or delegate."]
+                agents[AethyrosAgent.implementer] = ["description": "Implements and verifies a bounded change.",
+                    "mode": "subagent", "permission": noDelegation,
+                    "prompt": AethyrosAgent.base + "\nImplement the assigned changes, stay inside their scope, and report exact verification. Do not delegate."]
                 config["agent"] = agents
                 // Aethyros's own MCP server (aethyros/mcp_server.py): pattern memory, memory of earlier sessions
                 // (aethyros_memory_search) and the worker's aethyros_ask, for the worker and the brain.
                 if let python = Self.bundledPython, let resources = Bundle.main.resourceURL {
                     var servers = config["mcp"] as? [String: Any] ?? [:]
-                    servers["aethyros"] = ["type": "local", "enabled": true,
-                                         "command": [python.path(percentEncoded: false), "-E", "-s", "-B",
-                                                     resources.appending(path: "aethyros/mcp_server.py").path(percentEncoded: false)],
-                                         "environment": ["AETHYROS_DATA": environment["AETHYROS_DATA"] ?? home.appending(path: ".aethyros").path(percentEncoded: false)]]
+                    let command = [python.path(percentEncoded: false), "-E", "-s", "-B",
+                                   resources.appending(path: "aethyros/mcp_server.py").path(percentEncoded: false)]
+                    let mcpEnvironment = ["AETHYROS_DATA": environment["AETHYROS_DATA"] ?? home.appending(path: ".aethyros").path(percentEncoded: false)]
+                    servers["aethyros"] = ["type": "local", "enabled": true, "command": command, "environment": mcpEnvironment]
+                    servers["aethyros_skills"] = ["type": "local", "enabled": true,
+                                                  "command": command + ["--skills"], "environment": mcpEnvironment]
                     config["mcp"] = servers
                 }
             }

@@ -7,6 +7,14 @@ enum AethyrosAgent {
     static let worker = "aethyros-worker"
     static let brain = "aethyros-brain"
     static let direct = "aethyros-direct"
+    static let researcher = "aethyros-researcher"
+    static let implementer = "aethyros-implementer"
+    static let delegation = """
+
+    When it materially helps, use task with aethyros-researcher for evidence or aethyros-implementer for a bounded change. \
+    State the goal, permitted scope, constraints and expected verification. Use background mode for independent work and \
+    avoid overlapping writes. Integrate and verify the result yourself.
+    """
 
     /// What every Aethyros agent is and how it works.
     static let base = """
@@ -29,6 +37,9 @@ enum AethyrosAgent {
     choice, a credential or preference), ask with the question tool: one clear question with a few short options. Do \
     not ask what you can find out yourself.
     - Keep secrets secret: never print API keys, tokens or passwords from files or the environment.
+    - For a task or phase that needs specialized skills, call aethyros_skills_route and read only the chosen skills. \
+    If the returned options conflict and the user's request or known preference does not resolve them, use the question \
+    tool with those options. Add a skill only when the user explicitly asks.
 
     # How you communicate
     - Be direct and concise. Lead with the answer or the result, then what matters about it.

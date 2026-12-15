@@ -3,7 +3,7 @@
 export const LENS = {
   abstraction: "Big picture", causal: "Root cause", pattern: "Pattern memory", systems: "Side effects", plan: "Plan review",
   stuck: "Unstuck", progress: "Progress check", budget: "Budget", ask: "Helping the worker", chat: "Reply to you",
-  gate: "Final review", recall: "Memory", learn: "Learning",
+  gate: "Final review", recall: "Memory", learn: "Learning", delegate_prompt: "Delegation review", delegate_progress: "Subagent progress",
 };
 export const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
 export const lensName = (lens) => LENS[lens] || (lens ? lens[0].toUpperCase() + lens.slice(1) : "Check");
@@ -29,6 +29,7 @@ export class Live {
     this.seq = -1;
     this.items = [];            // {type, id, ...}
     this.thoughts = {};
+    this.delegates = Object.create(null);
     this.tools = {};
     this.drafts = {};
     this.drafted = {};
@@ -105,6 +106,9 @@ export class Live {
         break;
       case "duo.user_message":
         this.items.push({ type: "you", id: `u${n}`, text: s("text"), aethyros: s("to") === "aethyros", files: d.attachments || [] });
+        break;
+      case "duo.delegate":
+        this.delegates[s("id")] = d;
         break;
       case "duo.y.reasoning": {
         const pid = s("pid");

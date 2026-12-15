@@ -1,5 +1,5 @@
 name: Aethyros Linux AppImage
-run-name: Linux AppImage for ${{ inputs.release_sha || github.ref_name }}
+run-name: Aethyros ${{ inputs.release_tag || inputs.release_sha || github.ref_name }}
 
 on:
   push:
@@ -11,6 +11,10 @@ on:
         description: Full commit SHA used for the macOS release build
         required: true
         type: string
+      release_tag:
+        description: Optional draft release tag to build both apps and attach the packages
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +24,8 @@ jobs:
     if: github.repository == 'mahmoud0x01/Aethyros' && !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
 
     steps:
       - name: Check out release source
@@ -73,3 +79,79 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  macos:
+    if: github.repository == 'mahmoud0x01/Aethyros' && !github.event.repository.private && inputs.release_tag != ''
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Build and ad-hoc sign Aethyros
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          AETHYROS_ENGINE_CHANNEL: fork
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" && "$(uname -m)" == x86_64 ]]
+          export AETHYROS_VERSION="${RELEASE_TAG#v}"
+          [[ "$(node -p 'require("./packages/desktop-linux/src-tauri/tauri.conf.json").version')" == "$AETHYROS_VERSION" ]]
+          bun install --ignore-scripts
+          (cd packages/opencode && bun script/build-node.ts)
+          (cd packages/desktop && NODE_OPTIONS=--max-old-space-size=4096 ./node_modules/.bin/vite build --config sidecar.vite.config.ts)
+          bash packages/desktop-native/Scripts/package-macos.sh "$RUNNER_TEMP/Aethyros.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Aethyros.app"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Aethyros.app" "$RUNNER_TEMP/Aethyros-${AETHYROS_VERSION}-macOS-x64.zip"
+      - name: Upload signed macOS ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Aethyros-macOS-x64-${{ inputs.release_sha }}
+          path: ${{ runner.temp }}/Aethyros-*-macOS-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  attach-release:
+    if: inputs.release_tag != ''
+    needs: [appimage, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the build outputs on GitHub
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Aethyros-*-${{ needs.appimage.outputs.commit }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+      - name: Attach both packages and checksums to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_SHA: ${{ needs.appimage.outputs.commit }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          draft="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')"
+          [[ "$draft" == "$RELEASE_SHA" ]]
+          version="${RELEASE_TAG#v}"
+          cd "$RUNNER_TEMP/release-assets"
+          mv "Aethyros_${version}_amd64.AppImage" "Aethyros-${version}-x86_64.AppImage"
+          sha256sum "Aethyros-${version}-macOS-x64.zip" "Aethyros-${version}-x86_64.AppImage" > SHA256SUMS
+          gh release upload "$RELEASE_TAG" "Aethyros-${version}-macOS-x64.zip" "Aethyros-${version}-x86_64.AppImage" SHA256SUMS --clobber

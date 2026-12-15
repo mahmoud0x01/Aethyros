@@ -25,6 +25,8 @@ def row(id, kind="knowledge", subject="", anchors=(), title="", body="", applies
 
 
 class FakeKnowledge:
+    project = None
+
     def __init__(self, rows=(), similar=()):
         self.rows, self.sim, self.added, self.uses = list(rows), list(similar), [], []
 
@@ -171,6 +173,30 @@ def test_recall_must_name_the_memories_it_hands_over():
     engine = Engine([([], True)] * 6 + [([DONE], False)], {"recall": {"action": "note", "message": "Use the old trick."}})
     answer, details, notes, _ = run(engine, knowledge, "solve the crypto challenge again please")
     assert not sent(engine, "Use the old trick") and "duo.violation" in kinds(notes)
+
+
+def test_delegation_reviews_the_prompt_first_and_checks_progress_once_after_ten_minutes(monkeypatch):
+    task = Task(objective="Verify the workspace", model=Y, brain=X, strategy="duo")
+    notes, scheduled = [], []
+    note = lambda kind, detail: notes.append((kind, detail))
+    from aethyros.control import Control
+    runtime = duo2.Runtime(task, Control(note), None, note, None, time.monotonic() + 1800)
+    monkeypatch.setattr(runtime, "spawn", lambda lens, reason, **data: scheduled.append((lens, data["delegate"]["session"])))
+    monkeypatch.setattr(duo2.time, "time", lambda: 1600)
+    part = {"id": "call-one", "tool": "task", "state": {"status": "completed", "time": {"start": 1000001},
+            "input": {"prompt": "Verify the workspace", "subagent_type": "aethyros-researcher"},
+            "metadata": {"sessionId": "child-one", "background": True}}}
+    runtime.record_delegate(part)
+    runtime.check_slow_delegates()
+    assert scheduled == [("delegate_prompt", "child-one")]
+    assert notes[-1][1]["status"] == "running"
+    monkeypatch.setattr(duo2.time, "time", lambda: 1601)
+    runtime.check_slow_delegates()
+    runtime.check_slow_delegates()
+    assert scheduled == [("delegate_prompt", "child-one"), ("delegate_progress", "child-one")]
+    part["state"]["metadata"]["background"] = False
+    runtime.record_delegate(part)
+    assert notes[-1][1]["status"] == "completed"
 
 
 def test_the_worker_asks_aethyros_for_help_and_the_turn_waits_for_the_answer():

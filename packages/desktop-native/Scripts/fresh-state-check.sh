@@ -45,7 +45,7 @@ ready=$(( $(date +%s) - started ))
 # The app's first health probe is logged a moment after start-up completes.
 for _ in $(seq 1 20); do grep -q '"route": "/health", "status": 200' "$service" 2>/dev/null && break; sleep 0.5; done
 check "app still running" 'kill -0 $pid 2>/dev/null'
-check "engine started (sidecar log)" '[[ -s "$home/Library/Logs/Aethyros/sidecar.log" ]]'
+check "engine started" 'grep -q "\"type\":\"ready\"" "$home/Library/Logs/Aethyros/engine.log"'
 check "embedded database created in ~/.aethyros" '[[ -f "$home/.aethyros/postgres/PG_VERSION" ]]'
 check "task service started from the bundle in ${ready}s" 'grep -q "Application startup complete" "$service" 2>/dev/null'
 check "service answers health checks" 'grep -q "\"route\": \"/health\", \"status\": 200" "$service" 2>/dev/null'
@@ -54,7 +54,7 @@ check "nothing written into the running bundle" 'codesign --verify --deep --stri
 sleep 3
 ps -axo pid,ppid,command | grep -F "$home" | grep -v grep >"$report/processes-before.txt"
 cp "$service" "$report/service.log" 2>/dev/null
-cp "$home/Library/Logs/Aethyros/sidecar.log" "$report/sidecar.log" 2>/dev/null
+cp "$home/Library/Logs/Aethyros/engine.log" "$report/engine.log" 2>/dev/null
 
 kill -KILL $pid
 sleep 6

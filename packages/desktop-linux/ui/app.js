@@ -38,6 +38,8 @@ const host = (path, options) => call(`/host/${path}`, options);
 const S = {
   prefs: {}, chats: [], active: null, turns: {}, providers: [], connected: [], models: [], health: null, info: null,
   attachments: [], panelTab: "aethyros", open: new Set(), closed: new Set(), askState: {}, memory: null, sending: false,
+  draftProject: null, projectFolder: null, sendingSupervisor: false,
+  following: true, delegateFocus: null, composerTurn: null,
 };
 
 const pref = (key, fallback) => (S.prefs[key] === undefined ? fallback : S.prefs[key]);
@@ -55,6 +57,9 @@ function saveChats() {
 }
 
 const activeChat = () => S.chats.find((c) => c.id === S.active) || null;
+const currentProject = () => activeChat() ? activeChat().project || null : S.draftProject;
+const knownProjects = () => [...new Set([...pref("projects", []), ...S.chats.map((chat) => chat.project).filter(Boolean)])].sort();
+const projectName = (path) => path ? path.split("/").at(-1) : "No project";
 const lastTurn = (chat = activeChat()) => (chat && chat.turns.length ? chat.turns[chat.turns.length - 1] : null);
 const turnState = (id) => (S.turns[id] ||= { id, cursor: 0, live: new Live(), status: "", loaded: false });
 const liveTurn = () => { const t = lastTurn(); return t && !TERMINAL.has(turnState(t.id).status) && turnState(t.id).status ? t : null; };
@@ -171,6 +176,7 @@ async function poll() {
   const wasLive = !!liveTurn();
   await Promise.all(jobs);
   if (jobs.length) render();
+  if (S.delegateFocus) await refreshDelegate();
   if (wasLive && !liveTurn()) refreshContext();
   setTimeout(poll, liveTurn() ? 450 : 1500);
 }
@@ -202,17 +208,19 @@ function chatSession(chat) {
   return null;
 }
 
-async function send() {
-  const input = $("#input");
+async function send(supervisor = false) {
+  const input = $(supervisor ? "#supervisor-input" : "#input");
   let message = input.value.trim();
-  const files = S.attachments.map((a) => a.path);
+  const files = supervisor ? [] : S.attachments.map((a) => a.path);
   if (!message && files.length) message = files.length === 1 ? "Take a look at the attached file." : "Take a look at the attached files.";
-  if (!message || S.sending) return;
-  const direct = pref("strategy", "aethyros") === "direct";
+  if (!message || S.sending || S.sendingSupervisor) return;
+  const direct = !supervisor && pref("strategy", "aethyros") === "direct";
   const running = liveTurn();
   if (running) {
     const mention = message.toLowerCase().startsWith("@aethyros");
-    const to = !direct && (mention || pref("address", "worker") === "aethyros") ? "aethyros" : "worker";
+    const to = !direct && (mention || supervisor) ? "aethyros" : "worker";
+    if (to === "aethyros" && running.direct) return;
+    if (supervisor) { S.sendingSupervisor = true; renderPanel(); }
     try {
       const body = { text: mention ? message.slice(9).trim() : message, to };
       if (files.length && to === "worker") body.attachments = files;
@@ -221,19 +229,22 @@ async function send() {
       if (body.attachments) S.attachments = [];
       await refreshTurn(running.id); render();
     } catch (error) { toast(`The message did not reach the task: ${error.message}`, true); }
+    finally { S.sendingSupervisor = false; renderPanel(); }
     return;
   }
   const model = pref("model", null);
   if (!model) { toast("Choose a model first, at the top of the window.", true); return; }
   const mention = !direct && message.toLowerCase().startsWith("@aethyros");
-  const address = !direct && (mention || pref("address", "worker") === "aethyros") ? "aethyros" : "worker";
+  const address = !direct && (mention || supervisor) ? "aethyros" : "worker";
   const objective = mention ? message.slice(9).trim() : message;
   let chat = activeChat();
+  const startingChat = S.active, project = currentProject();
   const body = { objective, strategy: "duo", sources: [], model: { providerID: model.providerID, modelID: model.modelID },
                  max_dispatches: 16, duration_seconds: 1800,
                  permission_mode: pref("permissionMode", "ask"), compact_at: pref("compactAt", 0.8) };
   const session = chat ? chatSession(chat) : null;
   if (session) body.session = session;
+  if (project) body.project = project;
   if (files.length) body.attachments = files;
   const variant = chosenVariant(model);
   if (variant) body.variant = variant;
@@ -246,6 +257,9 @@ async function send() {
     body.brain_parallel = pref("parallel", 2);
     body.brain_depth = pref("depth", "balanced");
     body.address = address;
+    if (address === "aethyros") {
+      body.supervisor_history = supervisorMessages().slice(-8).map((m) => `${m.fromUser ? "You" : "Aethyros"}: ${m.text}`.slice(0, 4000));
+    }
     body.retrieval = { search: true, urls: true };
     body.memory = { record: true, retrieve: true };
   }
@@ -255,19 +269,19 @@ async function send() {
     const task = await api("v1/tasks", { method: "POST", body, headers: { "Idempotency-Key": uid() } });
     const now = new Date().toISOString();
     if (!chat) {
-      chat = { id: uid(), title: objective.slice(0, 70), turns: [], created: now, updated: now };
+      chat = { id: uid(), title: objective.slice(0, 70), project, turns: [], created: now, updated: now };
       S.chats.unshift(chat);
-      S.active = chat.id;
+      if (S.active === startingChat) S.active = chat.id;
     }
     chat.turns.push({ id: task.id, message: objective, strategy: "duo", model: modelTitle(model),
                       address: address === "aethyros" ? "aethyros" : undefined, direct: direct || undefined,
-                      attachments: S.attachments.length ? S.attachments.map((a) => a.name) : undefined });
+                      attachments: files.length ? S.attachments.map((a) => a.name) : undefined });
     chat.updated = now;
     S.chats.sort((a, b) => b.updated.localeCompare(a.updated));
     turnState(task.id).status = "PENDING";
     saveChats();
     input.value = ""; autosize();
-    S.attachments = [];
+    if (files.length) S.attachments = [];
     render();
     refreshTurn(task.id).then(render);
   } catch (error) {
@@ -498,6 +512,7 @@ function turnTail(turn, ref) {
 
 function renderThread() {
   const thread = $("#thread");
+  if (S.delegateFocus) return;
   const chat = activeChat();
   if (!chat || !chat.turns.length) {
     if (thread.dataset.mode !== "empty") {
@@ -512,24 +527,126 @@ function renderThread() {
     }
     return;
   }
-  const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 140;
-  if (thread.dataset.mode !== chat.id) { thread.dataset.mode = chat.id; thread.innerHTML = '<div class="thread-inner"></div>'; }
+  if (thread.dataset.mode !== chat.id) { thread.dataset.mode = chat.id; thread.innerHTML = '<div class="thread-inner"></div>'; S.following = true; }
   const inner = thread.firstElementChild;
   const seen = new Set();
   for (const ref of chat.turns) {
     const turn = turnState(ref.id);
+    const workerItems = turn.live.items.filter((item) => item.type !== "xreply" && !(item.type === "you" && item.aethyros));
+    if (ref.address === "aethyros" && !workerItems.some((item) => ["worker", "draft", "thought", "tools", "ask", "permission"].includes(item.type))) continue;
     let el = inner.querySelector(`[data-turn-id="${ref.id}"]`);
     if (!el) { el = document.createElement("div"); el.className = "turn"; el.dataset.turnId = ref.id; inner.appendChild(el); el._parts = new Map(); }
     seen.add(ref.id);
     const parts = [];
-    parts.push(["head", `${ref.address === "aethyros" ? '<div class="you to-aethyros"><span class="to">TO AETHYROS</span>' : '<div class="you">'}${esc(ref.message)}</div>${
+    if (ref.address !== "aethyros") parts.push(["head", `<div class="you">${esc(ref.message)}</div>${
       ref.attachments ? `<div class="sent-files">${ref.attachments.map((a) => `<span class="file-chip">📄 <span>${esc(a)}</span></span>`).join("")}</div>` : ""}`]);
-    for (const item of turn.live.items) parts.push([item.id, itemHTML(item, turn, ref)]);
+    for (const child of Object.values(turn.live.delegates)) parts.push([`delegate-${child.id}`, delegateCard(ref.id, child)]);
+    for (const item of workerItems) parts.push([item.id, itemHTML(item, turn, ref)]);
     parts.push(["tail", turnTail(turn, ref)]);
     patch(el, parts);
   }
   for (const el of [...inner.children]) if (!seen.has(el.dataset.turnId)) el.remove();
-  if (nearBottom || thread.dataset.stick === "1") { thread.scrollTop = thread.scrollHeight; thread.dataset.stick = ""; }
+  if (thread.dataset.stick === "1") { S.following = true; thread.dataset.stick = ""; }
+  followThread();
+}
+
+function followThread() {
+  const thread = $("#thread");
+  if (S.following && !thread.hidden) thread.scrollTo({ top: thread.scrollHeight, behavior: "instant" });
+  $("#follow-output").hidden = S.following || !liveTurn() || !!S.delegateFocus;
+}
+
+function delegateCard(turn, child) {
+  const running = child.status === "running";
+  const state = running ? "Working" : child.status === "error" ? "Failed" : "Finished";
+  return `<button class="delegate-card${running ? " running" : ""}" data-open-delegate="${esc(child.id)}" data-turn="${esc(turn)}">
+    <span class="delegate-mark"><svg viewBox="0 0 24 24" aria-hidden="true">${child.role === "researcher"
+      ? '<circle cx="10" cy="10" r="5"/><path d="m14 14 5 5"/>' : '<path d="m9 6 3-3 5 5-3 3m-2-2L4 17l3 3 8-8"/>'}</svg></span>
+    <span><b>${esc(child.title)}</b><small><span class="delegate-dot"></span>${esc(child.role)} · ${state}</small></span><span class="delegate-link" aria-hidden="true">↗</span></button>`;
+}
+
+function setDelegateFocus(focus) {
+  S.delegateFocus?.stream?.close();
+  S.delegateFocus = focus;
+  $("#app").classList.toggle("delegate-focused", !!focus);
+  $("#thread").hidden = !!focus;
+  $(".dock").hidden = !!focus;
+  $("#delegate-focus").hidden = !focus;
+  if (focus) {
+    $("#delegate-history").innerHTML = '<p class="hint">Opening subagent session…</p>';
+    $("#delegate-history")._html = null;
+    $("#delegate-live").innerHTML = "";
+    focus.deltas = new Map();
+    focus.persisted = new Set();
+    $("#delegate-back").focus();
+    refreshDelegate();
+  } else {
+    renderThread();
+  }
+}
+
+async function refreshDelegate() {
+  const focus = S.delegateFocus;
+  if (!focus || focus.loading) return;
+  const child = turnState(focus.turn).live.delegates[focus.id];
+  if (!child) return;
+  if (!focus.stream && child.status === "running") {
+    focus.stream = new EventSource(`/api/v1/tasks/${focus.turn}/delegates/${encodeURIComponent(child.session)}/stream`);
+    focus.stream.onmessage = (event) => {
+      const { id, delta } = JSON.parse(event.data);
+      if (S.delegateFocus !== focus || focus.persisted.has(id)) return;
+      focus.deltas.set(id, ((focus.deltas.get(id) || "") + delta).slice(-24000));
+      renderDelegateDeltas(focus);
+    };
+  }
+  $("#delegate-role").textContent = `${child.role} · ${child.status === "running" ? "Working" : child.status === "error" ? "Failed" : "Finished"}`;
+  if (focus.final) return;
+  focus.loading = true;
+  const container = $("#delegate-history"), scroll = $("#delegate-records");
+  try {
+    const data = await api(`v1/tasks/${focus.turn}/delegates/${encodeURIComponent(child.session)}`);
+    if (S.delegateFocus !== focus) return;
+    const records = data.entries.map((entry) => {
+      focus.persisted.add(entry.id);
+      focus.deltas.delete(entry.id);
+      const tool = entry.tool;
+      const heading = tool?.tool || (entry.role === "user" ? "Delegation prompt" : entry.kind === "reasoning" ? "Thinking" : child.role);
+      return `<article class="delegate-entry"><b>${esc(heading)}</b>${tool ? `<pre>${esc([tool.title, tool.command, tool.path, tool.output].filter(Boolean).join("\n"))}</pre>` : markdown(entry.text)}</article>`;
+    });
+    const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
+    const html = `<div class="delegate-records-inner"><h2>${esc(child.title)}</h2>${records.join("") || `<article class="delegate-entry"><b>Delegation prompt</b>${markdown(child.prompt)}</article>`}</div>`;
+    if (container._html !== html) { container.innerHTML = html; container._html = html; }
+    focus.final = child.status !== "running";
+    if (focus.final) { focus.stream?.close(); focus.deltas.clear(); }
+    renderDelegateDeltas(focus);
+    if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+  } catch (error) {
+    if (S.delegateFocus === focus) { container.textContent = error.message; container._html = null; }
+  } finally { focus.loading = false; }
+}
+
+function renderDelegateDeltas(focus) {
+  const scroll = $("#delegate-records"), body = $("#delegate-live");
+  const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
+  const output = [...focus.deltas.values()].join("\n");
+  const html = output ? `<div class="delegate-records-inner"><article class="delegate-entry"><b>Live output</b>${markdown(output)}</article></div>` : "";
+  if (body._html !== html) { body.innerHTML = html; body._html = html; }
+  if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+}
+
+let idleComposerTimer;
+function setComposerCollapsed(collapsed) {
+  const dock = $(".dock"), handle = $("#open-composer");
+  dock.classList.toggle("collapsed", collapsed);
+  $(".dock-content").inert = collapsed;
+  handle.inert = !collapsed;
+  followThread();
+}
+
+function touchComposer() {
+  clearTimeout(idleComposerTimer);
+  setComposerCollapsed(false);
+  if (S.composerTurn) idleComposerTimer = setTimeout(() => setComposerCollapsed(true), 60000);
 }
 
 // Keyed patching: a part is rebuilt only when its HTML changed (typing in a question card survives a poll).
@@ -572,9 +689,15 @@ function consultHTML(c, running) {
 function renderPanel() {
   const body = $("#panel-body");
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.panelTab));
-  if (S.panelTab === "memory") return renderMemory(body);
+  const memory = S.panelTab === "memory";
+  $("#panel-memory").hidden = !memory;
+  $("#panel-activity").hidden = memory;
+  $("#supervisor-messages").hidden = memory;
+  $("#supervisor-form").hidden = memory;
+  if (memory) return renderMemory($("#panel-memory"));
+  renderSupervisor();
   const ref = lastTurn();
-  if (!ref) { body.innerHTML = `<div class="state"><span class="chip">Idle</span><p>Select a turn to see what Aethyros did while the worker ran: what it checked, where it stepped in, what it recalled and what it learned.</p></div>`; return; }
+  if (!ref) { body.innerHTML = ""; body._html = null; return; }
   const turn = turnState(ref.id), live = turn.live;
   const running = !TERMINAL.has(turn.status);
   const active = running || live.learningActive ? live.active : [];
@@ -590,9 +713,6 @@ function renderPanel() {
   const html = [`<div class="state"><span class="chip${active.length || live.learningActive ? " active" : ""}">${chip}</span><p>${esc(text)}</p>
     <small>Brain: ${esc(modelTitle(brain || pref("model", null)))} · ${pref("parallel", 2)} at once · ${esc(pref("depth", "balanced"))}</small></div>`];
   if (active.length) html.push(`<div class="section"><h5>Now</h5>${active.map((c) => consultHTML(c, true)).join("")}</div>`);
-  const failed = live.failedTools;
-  html.push(`<div class="facts"><div><b>${Object.keys(live.tools).length}</b><small>tool calls</small></div><div><b>${live.files.length}</b><small>files changed</small></div>
-    <div><b>${failed ? `${Math.min(live.resolved, failed)}/${failed}` : 0}</b><small>${failed ? "fixed" : "failures"}</small></div><div><b>${live.order.length}</b><small>checks</small></div></div>`);
   if (live.files.length) html.push(`<div class="section"><h5>Files changed</h5>${live.files.slice(-8).map((p) => { const st = live.fileStats[p]; return `<div class="list-item mono">${esc(p.split("/").pop())} <span class="l">+${st.added} −${st.removed}</span></div>`; }).join("")}</div>`);
   if (live.stepped.length) html.push(`<div class="section"><h5>Stepped in <span>${live.stepped.length}</span></h5>${live.stepped.slice(-5).map((s) => `<div class="list-item"><div class="l">${esc(lensName(s.lens))}</div>${esc(s.message || s.reason)}</div>`).join("")}</div>`);
   if (live.triaged.length) html.push(`<div class="section"><h5>Minor, not investigated <span>${live.triaged.length}</span></h5>${live.triaged.slice(-4).map((t) => `<div class="list-item"><div class="mono">${esc(t.signature)}</div><div class="l">${esc(t.reason)}</div></div>`).join("")}</div>`);
@@ -603,6 +723,35 @@ function renderPanel() {
   if (finished.length) html.push(`<div class="section"><h5>Checks <span>${finished.length}</span></h5>${finished.slice(-8).reverse().map((c) => consultHTML(c, false)).join("")}</div>`);
   const out = html.join("");
   if (body._html !== out) { body.innerHTML = out; body._html = out; }
+}
+
+function supervisorMessages() {
+  const out = [];
+  for (const ref of activeChat()?.turns || []) {
+    const turn = turnState(ref.id);
+    if (ref.address === "aethyros") out.push({ fromUser: true, text: ref.message });
+    for (const item of turn.live.items) {
+      if (item.type === "xreply" || (item.type === "you" && item.aethyros)) out.push({ fromUser: item.type === "you", text: item.text });
+    }
+    if (ref.address === "aethyros" && TERMINAL.has(turn.status) && !turn.live.items.some((i) => i.type === "xreply")) {
+      out.push({ fromUser: false, text: turn.result?.answer || "Aethyros couldn't answer this message." });
+    }
+  }
+  return out;
+}
+
+function renderSupervisor() {
+  const body = $("#supervisor-messages"), status = $("#supervisor-status");
+  const running = liveTurn();
+  const replying = running && (running.address === "aethyros" || turnState(running.id).live.active.some((c) => c.lens === "chat"));
+  const direct = running && running.direct;
+  const messages = supervisorMessages();
+  const html = messages.map((m) => `<div class="supervisor-message${m.fromUser ? " mine" : ""}"><b>${m.fromUser ? "You" : "Aethyros"}</b><div class="reply">${markdown(m.text)}</div></div>`).join("")
+    || '<p class="hint">Ask about the worker’s progress, decisions, or next step.</p>';
+  if (body._html !== html) { body.innerHTML = html; body._html = html; body.scrollTop = body.scrollHeight; }
+  status.textContent = direct ? "Aethyros can answer when the Direct turn finishes." : replying ? "Aethyros is replying…" : "";
+  status.hidden = !status.textContent;
+  $("#supervisor-form button").disabled = !!(direct || replying || S.sending || S.sendingSupervisor || !$("#supervisor-input").value.trim());
 }
 
 async function renderMemory(body) {
@@ -622,14 +771,26 @@ async function renderMemory(body) {
 
 function renderChats() {
   const list = $("#chat-list");
-  const html = S.chats.map((chat) => {
+  const projects = knownProjects();
+  const picker = $("#chat-project");
+  const options = `<option value="">No project</option>${projects.map((p) => `<option value="${esc(p)}" title="${esc(p)}">${esc(projectName(p))}</option>`).join("")}<option value="open">Open Folder…</option>`;
+  if (picker._html !== options) { picker.innerHTML = options; picker._html = options; }
+  picker.value = currentProject() || "";
+  picker.title = currentProject() || "Project for a new chat";
+  const collapsed = pref("collapsedProjects", []);
+  const group = (path) => {
+    const open = !collapsed.includes(path);
+    const chats = open ? S.chats.filter((chat) => (chat.project || "") === path).map((chat) => {
     const ref = lastTurn(chat);
     const running = ref && turnState(ref.id).status && !TERMINAL.has(turnState(ref.id).status);
     return `<button class="chat-item${chat.id === S.active ? " on" : ""}" data-chat="${chat.id}">
       <span class="t">${running ? '<span class="live"></span>' : ""}${esc(chat.title || "New chat")}</span>
       <span class="m">${chat.turns.length} message${chat.turns.length === 1 ? "" : "s"} · ${ago(chat.updated)}</span>
       <span class="x" data-delete-chat="${chat.id}" title="Delete chat">✕</span></button>`;
-  }).join("") || '<div class="hint" style="padding:6px 10px">No chats yet.</div>';
+    }).join("") : "";
+    return `<section class="project-group"><div class="project-heading"><button type="button" class="project-toggle" data-project-toggle="${esc(path)}" aria-expanded="${open}" title="${esc(path || "Chats without a project")}"><span class="project-arrow" aria-hidden="true"></span><span>${esc(projectName(path))}</span></button><button type="button" class="icon-btn" data-project-new="${esc(path)}" aria-label="New chat in ${esc(projectName(path))}">+</button></div>${chats}</section>`;
+  };
+  const html = [...projects, ...(S.chats.some((c) => !c.project) ? [""] : [])].map(group).join("");
   if (list._html !== html) { list.innerHTML = html; list._html = html; }
 }
 
@@ -640,12 +801,11 @@ function renderTop() {
 function renderComposer() {
   const direct = pref("strategy", "aethyros") === "direct";
   document.querySelectorAll("#strategy button").forEach((b) => b.classList.toggle("on", b.dataset.value === (direct ? "direct" : "aethyros")));
-  document.querySelectorAll("#address button").forEach((b) => b.classList.toggle("on", b.dataset.value === pref("address", "worker")));
-  $(".to-row").style.display = direct ? "none" : "";
   $("#strategy-hint").textContent = direct ? "The worker alone: no review, memory or learning" : "Aethyros supervises, remembers and learns";
-  $("#address-hint").textContent = pref("address", "worker") === "aethyros" ? "Aethyros reads the whole session and answers you" : "Aethyros watches in the background";
   const running = liveTurn();
-  $("#input").placeholder = running ? "Message the running turn…" : pref("address", "worker") === "aethyros" && !direct ? "Ask Aethyros…" : "Give the worker a task…";
+  const worker = running?.address !== "aethyros" ? running?.id || null : null;
+  if (worker !== S.composerTurn) { S.composerTurn = worker; touchComposer(); }
+  $("#input").placeholder = running ? "Message the running turn…" : "Give the worker a task…";
   const sendButton = $("#send");
   const empty = !$("#input").value.trim() && !S.attachments.length;
   if (running && empty) { sendButton.textContent = "■"; sendButton.classList.add("stop"); sendButton.title = "Stop the turn"; sendButton.disabled = false; }
@@ -750,7 +910,20 @@ function statusPopover() {
 
 // ---- settings ------------------------------------------------------------------------------------------------------------
 
-let providerSearch = "", connecting = null;
+const ACCENTS = [["Gold", ""], ["Sky", "#70b8f4"], ["Jade", "#65cfab"], ["Lavender", "#b7a2ef"], ["Rose", "#f08ea9"], ["Copper", "#e49763"]];
+let providerSearch = "", connecting = null, settingsTab = "General", skillsCatalog = null, skillsType = "coding";
+
+function appearanceSettings() {
+  return `<div class="group-box"><div class="field"><label>Theme</label><button class="btn" data-theme-toggle>${pref("theme", "dark") === "dark" ? "Dark" : "Light"}</button></div>
+    <div class="field"><span>Accent color</span><div class="accent-presets">${ACCENTS.map(([name, value]) => `<button class="accent-swatch" type="button" title="${name}" aria-label="${name}" aria-pressed="${pref("accent", "") === value}" style="--swatch:${value || "#d4b26a"}" data-accent="${value}"></button>`).join("")}</div></div>
+    <div class="field"><label for="accent-color">Custom accent</label><input id="accent-color" type="color" value="${esc(pref("accent", "") || "#d4b26a")}"></div></div>`;
+}
+
+function skillsSettings() {
+  return `<div class="group-box"><div class="field"><label for="skills-type">Task type</label><select class="variant" id="skills-type">${(skillsCatalog?.task_types || []).map((t) => `<option value="${esc(t.id)}" ${skillsType === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select><button class="btn" data-skill-import>Import Local Skills</button></div>
+    <div class="field"><input type="search" id="skills-filter" aria-label="Find a skill" placeholder="Find a skill"></div></div>
+    <div class="skills-list">${skillsCatalog?.skills.length ? skillsCatalog.skills.map((skill) => `<label class="skill-row"><span><b>${esc(skill.name)}</b><small>${esc(skill.description)}</small></span><input type="checkbox" aria-label="Enable ${esc(skill.name)}" data-skill-name="${esc(skill.name)}" ${skill.disabled_for.includes(skillsType) ? "" : "checked"}></label>`).join("") : '<p class="foot">Import the skills already installed on this machine.</p>'}</div>`;
+}
 async function openSettings() {
   const dialog = $("#settings");
   let custom = [];
@@ -760,8 +933,13 @@ async function openSettings() {
     const q = providerSearch.trim().toLowerCase();
     const shown = S.providers.filter((p) => (q ? `${p.name} ${p.id}`.toLowerCase().includes(q) : S.connected.includes(p.id))).slice(0, 25);
     const brainInfo = brain && modelInfo(brain);
-    dialog.innerHTML = `<header><h3>Aethyros settings</h3><button class="btn primary" data-close>Done</button></header><div class="content">
-      <div class="group-title">Appearance</div><div class="group-box"><div class="field"><label>Dark appearance</label><button class="toggle${pref("theme", "dark") === "dark" ? " on" : ""}" data-theme-toggle></button></div></div>
+    const header = `<header><h3>Aethyros settings</h3><button class="btn primary" data-close>Done</button></header>
+      <nav class="settings-tabs" aria-label="Settings section">${["General", "Appearance", "Skills"].map((tab) => `<button class="btn${tab === settingsTab ? " primary" : ""}" data-settings-tab="${tab}" aria-pressed="${tab === settingsTab}">${tab}</button>`).join("")}</nav>`;
+    if (settingsTab !== "General") {
+      dialog.innerHTML = `${header}<div class="content">${settingsTab === "Appearance" ? appearanceSettings() : skillsSettings()}</div>`;
+      return;
+    }
+    dialog.innerHTML = `${header}<div class="content">
       <div class="group-title">Aethyros brain</div><div class="group-box">
         <div class="field"><label>Brain model</label><button class="btn" data-brain-pick>${esc(brain ? modelTitle(brain) : "Same as the worker")} ⌄</button></div>
         ${brainInfo && brainInfo.variants.length ? `<div class="field"><label>Brain reasoning level</label><select class="variant" data-brain-variant><option value="">Default</option>${brainInfo.variants.map((v) => `<option ${chosenVariant(brain) === v ? "selected" : ""} value="${esc(v)}">${esc(v)}</option>`).join("")}</select></div>` : ""}
@@ -792,6 +970,23 @@ async function openSettings() {
     const t = event.target.closest("button, [data-close]");
     if (!t) return;
     if (t.matches("[data-close]")) { dialog.close(); render(); return; }
+    if (t.dataset.settingsTab) {
+      settingsTab = t.dataset.settingsTab;
+      if (settingsTab === "Skills") {
+        try { skillsCatalog = await api("v1/skills"); } catch (error) { toast(error.message, true); }
+      }
+      draw(); return;
+    }
+    if (t.dataset.accent !== undefined) { setAccent(t.dataset.accent); draw(); return; }
+    if (t.matches("[data-skill-import]")) {
+      t.disabled = true;
+      try {
+        const result = await api("v1/skills/import", { method: "POST" });
+        skillsCatalog = await api("v1/skills");
+        toast(`Imported ${result.imported} skills.`);
+      } catch (error) { toast(error.message, true); }
+      draw(); return;
+    }
     if (t.matches("[data-theme-toggle]")) { setTheme(pref("theme", "dark") === "dark" ? "light" : "dark"); draw(); }
     else if (t.matches("[data-brain-pick]")) modelPicker(t, pref("brain", null), (m) => { setPref("brain", m); draw(); render(); }, { allowDefault: true });
     else if (t.dataset.parallel) { setPref("parallel", Math.min(4, Math.max(1, pref("parallel", 2) + Number(t.dataset.parallel)))); draw(); }
@@ -828,6 +1023,14 @@ async function openSettings() {
     }
   };
   dialog.oninput = (event) => {
+    if (event.target.id === "accent-color") {
+      setAccent(event.target.value);
+      dialog.querySelectorAll("[data-accent]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.accent === event.target.value)));
+    }
+    if (event.target.id === "skills-filter") {
+      const term = event.target.value.trim().toLowerCase();
+      dialog.querySelectorAll(".skill-row").forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(term); });
+    }
     if (event.target.matches("[data-provider-search]")) {
       providerSearch = event.target.value;
       const caret = event.target.selectionStart;
@@ -836,7 +1039,18 @@ async function openSettings() {
       box.focus(); box.setSelectionRange(caret, caret);
     }
   };
-  dialog.onchange = (event) => {
+  dialog.onchange = async (event) => {
+    if (event.target.id === "skills-type") { skillsType = event.target.value; draw(); return; }
+    if (event.target.dataset.skillName) {
+      const toggle = event.target, taskType = skillsType;
+      toggle.disabled = true;
+      try {
+        await api("v1/skills/settings", { method: "PUT", body: { name: toggle.dataset.skillName, task_type: taskType, enabled: toggle.checked } });
+        skillsCatalog = await api("v1/skills");
+      } catch (error) { toggle.checked = !toggle.checked; toast(error.message, true); }
+      finally { toggle.disabled = false; }
+      return;
+    }
     if (event.target.matches("[data-brain-variant]")) {
       const variants = { ...pref("variants", {}) };
       variants[modelKey(pref("brain", null))] = event.target.value || undefined;
@@ -849,6 +1063,31 @@ async function openSettings() {
 function setTheme(theme) {
   setPref("theme", theme);
   document.documentElement.dataset.theme = theme;
+  applyAccent(pref("accent", ""));
+}
+
+function setAccent(value) { setPref("accent", value); applyAccent(value); }
+
+function applyAccent(value) {
+  const root = document.documentElement;
+  if (!/^#[a-f0-9]{6}$/i.test(value)) {
+    ["--gold", "--gold-ink", "--signal"].forEach((name) => root.style.removeProperty(name));
+    return;
+  }
+  const channels = value.slice(1).match(/../g).map((part) => parseInt(part, 16));
+  const luminance = (rgb) => rgb.map((n) => n / 255).map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+  const dark = root.dataset.theme === "dark";
+  const bg = luminance(dark ? [26, 28, 32] : [245, 241, 232]);
+  let signal = channels;
+  for (let step = 0; step <= 20; step++) {
+    signal = channels.map((n) => Math.round(n * (1 - step / 20) + (dark ? 255 : 0) * step / 20));
+    const level = luminance(signal);
+    if ((Math.max(bg, level) + 0.05) / (Math.min(bg, level) + 0.05) >= 4.5) break;
+  }
+  root.style.setProperty("--gold", value);
+  root.style.setProperty("--gold-ink", luminance(channels) > 0.179 ? "#000" : "#fff");
+  root.style.setProperty("--signal", `rgb(${signal.join(", ")})`);
 }
 
 // ---- attachments ---------------------------------------------------------------------------------------------------------
@@ -871,16 +1110,82 @@ function autosize() {
   input.style.height = `${Math.min(260, input.scrollHeight)}px`;
 }
 
-function newChat() {
+function newChat(project = currentProject()) {
+  S.draftProject = project;
+  if (project && !pref("projects", []).includes(project)) setPref("projects", [...pref("projects", []), project]);
+  const key = project || "";
+  if (pref("collapsedProjects", []).includes(key)) setPref("collapsedProjects", pref("collapsedProjects", []).filter((p) => p !== key));
   S.active = null;
+  S.following = true;
+  if (S.delegateFocus) setDelegateFocus(null);
+  $("#supervisor-input").value = "";
   $("#thread").dataset.mode = "";
   render();
   $("#input").focus();
 }
 
+let folderRequest = 0;
+async function browseProject(path) {
+  const request = ++folderRequest;
+  const input = $("#project-path");
+  input.value = path;
+  $("#project-confirm").disabled = true;
+  const problem = $("#project-problem");
+  try {
+    const result = await api(`v1/projects/folders?${new URLSearchParams({ path })}`);
+    if (request !== folderRequest || input.value !== path) return;
+    S.projectFolder = result;
+    input.value = result.path;
+    $("#project-confirm").disabled = !result.selectable;
+    $("#project-folders").innerHTML = [
+      result.parent !== result.path ? `<button class="btn" data-browse-path="${esc(result.parent)}">Parent folder</button>` : "",
+      ...result.folders.map((name) => `<button class="btn" data-browse-path="${esc(result.path.replace(/\/$/, "") + "/" + name)}">${esc(name)}</button>`),
+    ].join("");
+    problem.textContent = result.selectable ? "" : "Choose a specific project folder.";
+  } catch (error) {
+    if (request !== folderRequest || input.value !== path) return;
+    S.projectFolder = null;
+    $("#project-confirm").disabled = true;
+    problem.textContent = error.message;
+  }
+}
+
 function wire() {
-  $("#new-chat").onclick = newChat;
+  $("#new-chat").onclick = () => newChat();
+  $("#chat-project").onchange = (event) => {
+    if (event.target.value !== "open") { newChat(event.target.value || null); return; }
+    event.target.value = currentProject() || "";
+    $("#project-browser").showModal();
+    browseProject(currentProject() || "~");
+  };
+  $("#project-path-form").onsubmit = (event) => { event.preventDefault(); browseProject($("#project-path").value); };
+  $("#project-path").oninput = () => { $("#project-confirm").disabled = true; };
+  $("#project-browser").onclick = (event) => {
+    const button = event.target.closest("button");
+    if (button?.dataset.browsePath) browseProject(button.dataset.browsePath);
+    if (button?.matches("[data-folder-cancel]")) $("#project-browser").close();
+    if (button?.id === "project-confirm" && S.projectFolder?.selectable) { newChat(S.projectFolder.path); $("#project-browser").close(); }
+  };
+  $("#supervisor-form").onsubmit = (event) => { event.preventDefault(); if (!$("#supervisor-form button").disabled) send(true); };
+  $("#supervisor-input").oninput = renderSupervisor;
+  $("#supervisor-input").onkeydown = (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("#supervisor-form").requestSubmit(); }
+  };
   $("#open-settings").onclick = openSettings;
+  $("#delegate-back").onclick = () => {
+    const id = S.delegateFocus?.id;
+    setDelegateFocus(null);
+    [...$("#thread").querySelectorAll("[data-open-delegate]")].find((item) => item.dataset.openDelegate === id)?.focus();
+  };
+  $("#follow-output").onclick = () => { S.following = true; followThread(); };
+  $("#thread").addEventListener("scroll", () => {
+    const thread = $("#thread");
+    if (!thread.hidden) S.following = thread.scrollHeight - thread.scrollTop - thread.clientHeight <= 48;
+    $("#follow-output").hidden = S.following || !liveTurn();
+  }, { passive: true });
+  new ResizeObserver(followThread).observe($("#thread"));
+  new ResizeObserver(([entry]) => $(".main").style.setProperty("--dock-height", `${entry.target.offsetHeight}px`)).observe($(".dock"));
+  $("#open-composer").onclick = () => { touchComposer(); $("#input").focus(); };
   $("#theme-toggle").onclick = () => setTheme(pref("theme", "dark") === "dark" ? "light" : "dark");
   $("#toggle-panel").onclick = () => {
     const app = $("#app");
@@ -898,7 +1203,7 @@ function wire() {
     setPref("variants", variants);
   };
   const input = $("#input");
-  input.addEventListener("input", () => { autosize(); renderComposer(); });
+  input.addEventListener("input", () => { touchComposer(); autosize(); renderComposer(); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
   });
@@ -909,10 +1214,18 @@ function wire() {
   composer.addEventListener("drop", (e) => { e.preventDefault(); composer.classList.remove("drop"); if (e.dataTransfer.files.length) attach([...e.dataTransfer.files]); });
   input.addEventListener("paste", (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); attach(files); } });
   document.querySelectorAll("#strategy button").forEach((b) => (b.onclick = () => { setPref("strategy", b.dataset.value); renderComposer(); }));
-  document.querySelectorAll("#address button").forEach((b) => (b.onclick = () => { setPref("address", b.dataset.value); renderComposer(); }));
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { S.panelTab = b.dataset.tab; $("#panel-body")._html = null; renderPanel(); }));
 
   $("#chat-list").addEventListener("click", (e) => {
+    const group = e.target.closest("[data-project-toggle], [data-project-new]");
+    if (group?.dataset.projectNew !== undefined) { newChat(group.dataset.projectNew || null); return; }
+    if (group) {
+      const key = group.dataset.projectToggle, collapsed = pref("collapsedProjects", []);
+      setPref("collapsedProjects", collapsed.includes(key) ? collapsed.filter((p) => p !== key) : [...collapsed, key]);
+      renderChats();
+      [...$("#chat-list").querySelectorAll("[data-project-toggle]")].find((item) => item.dataset.projectToggle === key)?.focus();
+      return;
+    }
     const del = e.target.closest("[data-delete-chat]");
     if (del) {
       e.stopPropagation();
@@ -925,10 +1238,12 @@ function wire() {
       return;
     }
     const item = e.target.closest("[data-chat]");
-    if (item) { S.active = item.dataset.chat; $("#thread").dataset.stick = "1"; render(); refreshContext(); }
+    if (item) { S.active = item.dataset.chat; if (S.delegateFocus) setDelegateFocus(null); $("#supervisor-input").value = ""; $("#thread").dataset.stick = "1"; render(); refreshContext(); }
   });
 
   $("#thread").addEventListener("click", async (e) => {
+    const delegate = e.target.closest("[data-open-delegate]");
+    if (delegate) { setDelegateFocus({ turn: delegate.dataset.turn, id: delegate.dataset.openDelegate }); return; }
     const start = e.target.closest("[data-start]");
     if (start) { input.value = start.dataset.start; autosize(); input.focus(); renderComposer(); return; }
     const toggle = e.target.closest("[data-toggle]");
@@ -1002,6 +1317,7 @@ async function boot() {
   if (location.search) history.replaceState(null, "", "/");
   try { S.prefs = (await host("prefs")) || {}; } catch { S.prefs = {}; }
   document.documentElement.dataset.theme = pref("theme", "dark");
+  applyAccent(pref("accent", ""));
   if (pref("panel", true) === false) $("#app").classList.add("no-panel");
   try { S.chats = ((await host("chats")).chats || []).sort((a, b) => (b.updated || "").localeCompare(a.updated || "")); } catch { S.chats = []; }
   S.active = S.chats[0]?.id || null;

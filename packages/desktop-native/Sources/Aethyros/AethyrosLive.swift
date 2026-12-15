@@ -6,6 +6,15 @@ import SwiftUI
 // from the task's duo.* trace, so they are the record.
 
 struct DuoLive: Equatable {
+    struct Delegate: Equatable, Identifiable {
+        let id: String
+        let session: String
+        let role: String
+        let title: String
+        let prompt: String
+        let status: String
+    }
+    var delegates: [Delegate] = []
     struct Thought: Equatable {
         var text = ""
         var done = false
@@ -207,6 +216,14 @@ struct DuoLive: Equatable {
     var finished: [Consult] { order.compactMap { consults[$0] }.filter { !$0.running } }
     var failedTools: Int { tools.values.filter(\.failed).count }
     var hasReply: Bool { items.contains { if case .worker = $0 { true } else if case .reply = $0 { true } else { false } } }
+    var hasWorkerActivity: Bool {
+        items.contains { item in
+            switch item {
+            case .worker, .draft, .tools, .thought, .ask: true
+            default: false
+            }
+        }
+    }
     /// Something of the worker's is visibly in progress (a thought being written or a tool running).
     var busy: Bool {
         switch items.last {
@@ -263,6 +280,10 @@ struct DuoLive: Equatable {
             let pid = s("pid")
             if drafts[pid] == nil { drafted[pid] = items.count; items.append(.draft(pid)) }
             drafts[pid, default: ""] += s("delta")
+        case "duo.delegate":
+            let delegate = Delegate(id: s("id"), session: s("session"), role: s("role"), title: s("title"), prompt: s("prompt"), status: s("status"))
+            if let index = delegates.firstIndex(where: { $0.id == delegate.id }) { delegates[index] = delegate }
+            else { delegates.append(delegate) }
         case "duo.y.tool":
             // The plan and questions have their own cards; their tool calls add nothing in the chat.
             if ["todowrite", "todoread", "question"].contains(s("tool").lowercased()) { return }
@@ -524,7 +545,7 @@ struct DuoLive: Equatable {
         ["abstraction": "Principle", "causal": "Root cause", "pattern": "Pattern", "systems": "Ripple effects", "stuck": "Loop check",
          "budget": "Budget", "ask": "The worker's question", "chat": "Your message", "gate": "Answer review", "user": "Your instruction",
          "epistemic": "Evidence", "recall": "Memory", "progress": "Progress check", "learn": "Learning",
-         "plan": "Plan review"][name] ?? name.capitalizedFirst
+         "plan": "Plan review", "delegate_prompt": "Delegation review", "delegate_progress": "Subagent progress"][name] ?? name.capitalizedFirst
     }
 
     static func lensSymbol(_ name: String) -> String {
@@ -566,10 +587,14 @@ struct DuoSession: View {
                 return !thought.text.isEmpty || (running && !thought.done)
             case .tools(_, let pids):
                 // A call that asked for your permission shows at every level: you decided on it.
-                return verbosity != .low || pids.contains { live.tools[$0]?.permission != nil }
+                return pids.contains { pid in
+                    let tool = live.tools[pid]
+                    return tool?.permission != nil || (verbosity != .low && !live.delegates.contains(where: { $0.id == pid }))
+                }
             case .note(_, _, let warning): return warning || verbosity != .low
             case .retry: return running && item == live.items.last
             case .arrived: return verbosity != .low
+            case .reply, .you(_, _, true): return false
             default: return true
             }
         }
@@ -1423,7 +1448,6 @@ struct AethyrosPanel: View {
     let live: DuoLive
     let running: Bool
     let brain: String
-    let worker: String?
     var beside: BesideLearning? = nil
     let palette: AethyrosPalette
     let reduced: Bool
@@ -1560,7 +1584,6 @@ struct AethyrosPanel: View {
                     }
                 }
             }
-            section("Session", nil) { facts }
             if !finished.isEmpty {
                 section("Checks", "\(finished.count)") {
                     ForEach(finished.reversed()) { consult in consultCard(consult, live: false) }
@@ -1681,50 +1704,6 @@ struct AethyrosPanel: View {
         .background(shape.fill(running ? p.lime.opacity(0.08) : p.card.opacity(0.6)))
         .overlay(shape.strokeBorder(running ? p.signal.opacity(0.35) : p.hairline, lineWidth: 1))
         .overlay { if running { RunSweep(color: p.signal, reduced: reduced).clipShape(shape) } }
-    }
-
-    private var facts: some View {
-        let tools = live.tools.count
-        let failed = live.failedTools
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 0) {
-                fact("\(tools)", "tool calls")
-                fact("\(live.files.count)", "files changed")
-                fact(failed == 0 ? "0" : "\(min(live.resolved, failed))/\(failed)", failed == 0 ? "failures" : "fixed")
-                fact("\(live.consults.count)", "checks")
-            }
-            ForEach(live.files.suffix(6), id: \.self) { path in
-                let stat = live.fileStats[path] ?? .init()
-                HStack(spacing: 6) {
-                    Image(systemName: "doc").font(.system(size: 10)).foregroundStyle(p.faint)
-                    Text(URL(fileURLWithPath: path).lastPathComponent).font(.system(size: 11.5, design: .monospaced)).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text("+\(stat.added)").font(.system(size: 11, design: .monospaced)).foregroundStyle(ToolCard.added)
-                    Text("−\(stat.removed)").font(.system(size: 11, design: .monospaced)).foregroundStyle(p.alert)
-                }
-                .help(path)
-            }
-            if live.patternHits > 0 {
-                Text("Recognised \(live.patternHits) failure\(live.patternHits == 1 ? "" : "s") from pattern memory.").font(AethyrosFont.font(11.5)).foregroundStyle(p.muted)
-            }
-            if let worker {
-                Text("Worker: \(worker)").font(AethyrosFont.font(11)).foregroundStyle(p.faint).lineLimit(1)
-            }
-            if let session = live.session {
-                Text("Session \(session)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(p.faint).lineLimit(1).textSelection(.enabled)
-                    .help("The worker's engine session. The next message in this chat continues it.")
-            }
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p.card.opacity(0.6)))
-    }
-
-    private func fact(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 4) {
-            DotMatrix(text: value, dot: 2.4, color: p.ink)
-            Text(label).font(AethyrosFont.font(10.5)).foregroundStyle(p.muted)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func section<Content: View>(_ title: String, _ count: String?, @ViewBuilder _ content: () -> Content) -> some View {

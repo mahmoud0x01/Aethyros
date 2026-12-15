@@ -98,6 +98,8 @@ final class AethyrosModel {
     var compactingChat: String?
     // Chats: each turn is one Aethyros task (two for a comparison). Kept in ~/.aethyros/chats.json.
     var chats: [AethyrosChat] = AethyrosChats.load()
+    var projects = UserDefaults.standard.stringArray(forKey: "aethyros.projects") ?? []
+    var draftProject: String?
     var activeChatID: String?
     var turns: [String: TurnSummary] = [:]
     var memoryOn = true
@@ -157,7 +159,7 @@ final class AethyrosModel {
 
     // MARK: networking
 
-    private func request(_ store: SessionStore, _ path: String, method: String = "GET", query: [URLQueryItem] = [],
+    static func request(_ store: SessionStore, _ path: String, method: String = "GET", query: [URLQueryItem] = [],
                          body: Data? = nil, key: String? = nil) async throws -> Data {
         let (url, token) = try await store.taskService()
         guard ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") else { throw EngineError("Aethyros needs its local service.") }
@@ -183,11 +185,11 @@ final class AethyrosModel {
     }
 
     func raw(_ store: SessionStore, _ path: String, method: String = "GET", body: Data? = nil, key: String? = nil) async throws -> Data {
-        try await request(store, path, method: method, body: body, key: key)
+        try await Self.request(store, path, method: method, body: body, key: key)
     }
 
     func json(_ store: SessionStore, _ path: String, query: [URLQueryItem] = []) async throws -> JSONValue {
-        try JSONDecoder().decode(JSONValue.self, from: await request(store, path, query: query))
+        try JSONDecoder().decode(JSONValue.self, from: await Self.request(store, path, query: query))
     }
 
     private static let dates: ISO8601DateFormatter = {
@@ -361,7 +363,7 @@ final class AethyrosModel {
             let key = UUID().uuidString
             var admitted: String
             if draft.strategy == "compare" {
-                _ = try await request(store, "v1/tasks", method: "POST", body: JSONSerialization.data(withJSONObject: body("direct", comparison: key)), key: key + "-direct")
+                _ = try await Self.request(store, "v1/tasks", method: "POST", body: JSONSerialization.data(withJSONObject: body("direct", comparison: key)), key: key + "-direct")
                 admitted = try await admit(store, body("fixed", comparison: key), key: key)
             } else {
                 admitted = try await admit(store, body(draft.strategy), key: key)
@@ -377,19 +379,19 @@ final class AethyrosModel {
     }
 
     private func admit(_ store: SessionStore, _ body: [String: Any], key: String) async throws -> String {
-        let data = try await request(store, "v1/tasks", method: "POST", body: JSONSerialization.data(withJSONObject: body), key: key)
+        let data = try await Self.request(store, "v1/tasks", method: "POST", body: JSONSerialization.data(withJSONObject: body), key: key)
         return (try JSONDecoder().decode(JSONValue.self, from: data))["id"]?.string ?? ""
     }
 
     func cancel(_ store: SessionStore) async {
         guard let id = selectedID else { return }
-        do { _ = try await request(store, "v1/tasks/\(id)/cancel", method: "POST") } catch { self.error = error.localizedDescription }
+        do { _ = try await Self.request(store, "v1/tasks/\(id)/cancel", method: "POST") } catch { self.error = error.localizedDescription }
     }
 
     func revalidate(_ store: SessionStore) async {
         guard let id = selectedID else { return }
         do {
-            _ = try await request(store, "v1/tasks/\(id)/revalidate", method: "POST")
+            _ = try await Self.request(store, "v1/tasks/\(id)/revalidate", method: "POST")
             settledFor = nil
             await refreshSelected(store)
         } catch { self.error = error.localizedDescription }
@@ -399,7 +401,7 @@ final class AethyrosModel {
         guard let id = selectedID else { return }
         let body: [String: Any] = ["assessor": "workspace owner", "method": "reviewed in the Aethyros workspace", "outcome": outcome]
         do {
-            _ = try await request(store, "v1/observations/\(id)/assessment", method: "POST", body: JSONSerialization.data(withJSONObject: body))
+            _ = try await Self.request(store, "v1/observations/\(id)/assessment", method: "POST", body: JSONSerialization.data(withJSONObject: body))
             await refreshSystem(store)
         } catch { self.error = error.localizedDescription }
     }

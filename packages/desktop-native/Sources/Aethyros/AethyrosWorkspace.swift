@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The Aethyros window. The chat is the centre: each message runs the worker in the chat's engine session, either under
@@ -12,6 +13,15 @@ struct AethyrosWorkspace: View {
     @State private var options = ChatOptions()
     @State private var inspector = InspectorTab.aethyros
     @State private var inspectorShown = true
+    @State private var activityShown = false
+    @State private var supervisorDraft = ""
+    @State private var sendingSupervisor = false
+    @State private var focusedDelegate: (task: String, delegate: String)?
+    @State private var followOutput = true
+    @State private var userScrolling = false
+    @State private var composerCollapsed = false
+    @State private var composerActivity = 0
+    @State private var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "aethyros.collapsedProjects") ?? [])
     @State private var picking = false
     @State private var statusShown = false
     /// Bumped to put the caret in the composer.
@@ -20,19 +30,28 @@ struct AethyrosWorkspace: View {
     @State private var inView: Set<String> = []
     /// How much of Aethyros's work each reply shows (Settings → Chat).
     @AppStorage(Verbosity.key) private var verbosity: Verbosity = .mid
+    @AppStorage(AethyrosAccent.key) private var accent = ""
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Namespace private var glass
 
     enum InspectorTab: String, CaseIterable { case aethyros = "Aethyros", memory = "Memory" }
-    private var p: AethyrosPalette { AethyrosPalette(dark: dark) }
+    private var p: AethyrosPalette { AethyrosPalette(dark: dark, accent: accent) }
     private let sideWidth: CGFloat = 250
     private let inspectorWidth: CGFloat = 340
+    private var workerOutput: String? {
+        guard let id = model.liveDuo, model.activeChat?.shown.last?.address != "aethyros" else { return nil }
+        return id
+    }
+    private var outputRevision: String {
+        guard let ref = model.activeChat?.shown.last else { return "" }
+        return "\(ref.id)|\(model.duoLive[ref.id]?.seq ?? 0)|\(model.turns[ref.id]?.status ?? "")"
+    }
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
             let docked = w >= 1180
-            let showInspector = docked && inspectorShown
+            let showInspector = docked && inspectorShown && focusedDelegate == nil
             let gutter = max(sideWidth, showInspector ? inspectorWidth : 0)
             let windowCentered = w - 2 * gutter - 56 >= 460
             let room = windowCentered ? w - 2 * gutter - 56 : w - sideWidth - (showInspector ? inspectorWidth : 0) - 48
@@ -41,23 +60,45 @@ struct AethyrosWorkspace: View {
             let dockWidth = max(min(620, room), 380)
             let dockWide = max(min(840, room), 380)
             ZStack(alignment: .bottom) {
-                AethyrosAmbient(dark: dark).ignoresSafeArea()
+                AethyrosAmbient(palette: p).ignoresSafeArea()
                 HStack(spacing: 0) {
                     sidebar.frame(width: sideWidth)
-                    conversation.frame(maxWidth: .infinity)
+                    Group {
+                        if let focus = focusedDelegate, let delegate = model.duoLive[focus.task]?.delegates.first(where: { $0.id == focus.delegate }) {
+                            AethyrosDelegateFocus(task: focus.task, delegate: delegate, store: store, palette: p) {
+                                withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = nil }
+                            }
+                        } else { conversation }
+                    }.frame(maxWidth: .infinity)
                     if showInspector { inspectorPanel.frame(width: inspectorWidth).transition(.move(edge: .trailing).combined(with: .opacity)) }
                 }
                 .padding(.top, 40)
-                if !docked && inspectorShown && model.selectedID != nil {
+                if !docked && inspectorShown && model.activeChat != nil && focusedDelegate == nil {
                     inspectorPanel.frame(width: inspectorWidth).padding(.top, 40)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                         .shadow(color: .black.opacity(0.2), radius: 30, x: -8).transition(.move(edge: .trailing))
                 }
                 // The composer: centred on the window when the side panels leave room, otherwise on the chat column.
-                AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
-                             focus: dockFocus)
-                    .padding(.bottom, 18)
-                    .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
+                if focusedDelegate == nil {
+                    if composerCollapsed {
+                        Button {
+                            composerActivity += 1
+                            composerCollapsed = false
+                            dockFocus += 1
+                        } label: {
+                            AethyrosMark(size: 24, ink: p.signal).frame(width: 50, height: 50)
+                                .background(Circle().fill(p.card)).overlay(Circle().strokeBorder(p.signal.opacity(0.45)))
+                        }.buttonStyle(.plain).help("Open composer").accessibilityLabel("Open composer")
+                            .matchedGeometryEffect(id: "composer", in: glass)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.trailing, (showInspector ? inspectorWidth : 0) + 32).padding(.bottom, 20)
+                    } else {
+                        AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
+                                     focus: dockFocus)
+                            .matchedGeometryEffect(id: "composer", in: glass).padding(.bottom, 18)
+                            .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
+                    }
+                }
                 header(width: w).frame(maxHeight: .infinity, alignment: .top)
             }
             .animation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced), value: showInspector)
@@ -66,10 +107,27 @@ struct AethyrosWorkspace: View {
         .tint(p.gold)
         .ignoresSafeArea(.container, edges: .top)
         .task(id: store.connected) { await poll() }
+        .task(id: "\(workerOutput ?? "")|\(composerActivity)") {
+            guard let id = workerOutput else { composerCollapsed = false; return }
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, workerOutput == id else { return }
+            composerCollapsed = true
+        }
+        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: composerCollapsed)
+        .onChange(of: text) { _, _ in composerActivity += 1 }
+        .onChange(of: dockFocus) { _, _ in composerCollapsed = false; composerActivity += 1 }
+        .onChange(of: model.attachments) { _, _ in composerCollapsed = false; composerActivity += 1 }
         .onChange(of: model.selectedID) { _, _ in Task { await model.refreshSelected(store) } }
         .onChange(of: model.activeChatID) { _, _ in
             // A chat keeps the mode it was last used in.
-            if let last = model.activeChat?.shown.last { options.strategy = last.direct == true ? .direct : .aethyros }
+            if let last = model.activeChat?.shown.last(where: { $0.address != "aethyros" }) {
+                options.strategy = last.direct == true ? .direct : .aethyros
+            }
+            supervisorDraft = ""
+            focusedDelegate = nil
+            followOutput = true
+            composerCollapsed = false
+            composerActivity += 1
         }
         .onChange(of: verbosity) { _, _ in Task { await model.refreshTurns(store) } }
         .onReceive(NotificationCenter.default.publisher(for: .aethyrosNewChat)) { _ in model.newChat() }
@@ -151,7 +209,7 @@ struct AethyrosWorkspace: View {
                 Wordmark(size: 15, palette: p)
             }
             .padding(.top, 8).padding(.horizontal, 8)
-            Button { model.newChat() } label: {
+            Button { model.newChat(); revealProject(model.currentProject); dockFocus += 1 } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "plus").font(.system(size: 12, weight: .bold))
                     Text("New chat").font(AethyrosFont.font(14, .semibold))
@@ -162,13 +220,26 @@ struct AethyrosWorkspace: View {
                 .background(Capsule().fill(p.gold))
             }
             .buttonStyle(.plain).padding(.top, 18)
-            Text("Chats").font(AethyrosFont.font(12, .medium)).foregroundStyle(p.faint).padding(.top, 22).padding(.bottom, 8).padding(.horizontal, 6)
+            Menu {
+                Button("Open Folder…", action: pickProject)
+                Divider()
+                Button("No project") { startProject(nil) }
+                ForEach(model.knownProjects, id: \.self) { path in
+                    Button { startProject(path) } label: { Label(projectName(path), systemImage: path == model.currentProject ? "checkmark" : "folder") }
+                        .help(path)
+                }
+            } label: {
+                Label(projectName(model.currentProject), systemImage: "folder")
+                    .font(AethyrosFont.font(12, .medium)).lineLimit(1).truncationMode(.middle)
+            }
+            .menuStyle(.borderlessButton).foregroundStyle(p.muted).padding(.top, 7).padding(.horizontal, 6)
+            .accessibilityLabel("Project for a new chat")
+            .help(model.currentProject ?? "Choose a project folder for a new chat")
+            Text("Projects").font(AethyrosFont.font(12, .medium)).foregroundStyle(p.faint).padding(.top, 18).padding(.bottom, 6).padding(.horizontal, 6)
             ScrollView {
-                VStack(spacing: 4) {
-                    if model.chats.isEmpty {
-                        Text("Your chats appear here.").font(AethyrosFont.font(13)).foregroundStyle(p.muted).padding(.horizontal, 6)
-                    }
-                    ForEach(model.chats) { chat in chatRow(chat) }
+                VStack(spacing: 8) {
+                    ForEach(model.knownProjects, id: \.self) { path in projectGroup(path) }
+                    if model.chats.contains(where: { $0.project == nil }) { projectGroup(nil) }
                 }
             }
             .scrollIndicators(.never)
@@ -181,6 +252,64 @@ struct AethyrosWorkspace: View {
                 .aethyrosGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), dark: dark)
         }
         .padding(.leading, 12).padding(.bottom, 12).padding(.top, 4)
+    }
+
+    private func projectName(_ path: String?) -> String {
+        path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "No project"
+    }
+
+    private func startProject(_ path: String?) {
+        model.newChat(in: path)
+        revealProject(path)
+        dockFocus += 1
+    }
+
+    private func revealProject(_ path: String?) {
+        collapsedProjects.remove(path ?? "")
+        UserDefaults.standard.set(Array(collapsedProjects), forKey: "aethyros.collapsedProjects")
+    }
+
+    private func pickProject() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Open Project"
+        if let path = model.currentProject { panel.directoryURL = URL(fileURLWithPath: path) }
+        guard panel.runModal() == .OK, let url = panel.url?.resolvingSymlinksInPath().standardizedFileURL else { return }
+        let path = url.path(percentEncoded: false)
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path(percentEncoded: false)
+        guard path != home, !home.hasPrefix(path.hasSuffix("/") ? path : path + "/"), path != SessionStore.aethyrosWorkspace() else {
+            model.error = "Choose a specific project folder."
+            return
+        }
+        startProject(path)
+    }
+
+    private func projectGroup(_ path: String?) -> some View {
+        let key = path ?? ""
+        let open = !collapsedProjects.contains(key)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 3) {
+                Button {
+                    if open { collapsedProjects.insert(key) } else { collapsedProjects.remove(key) }
+                    UserDefaults.standard.set(Array(collapsedProjects), forKey: "aethyros.collapsedProjects")
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 11)
+                        Image(systemName: path == nil ? "tray" : "folder").font(.system(size: 12))
+                        Text(projectName(path)).font(AethyrosFont.font(12.5, .semibold)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(p.muted).padding(.vertical, 6)
+                .accessibilityLabel("\(open ? "Collapse" : "Expand") \(projectName(path))")
+                .help(path ?? "Chats without a project folder")
+                iconButton("plus", "New chat in \(projectName(path))") { startProject(path) }
+            }.padding(.leading, 5)
+            if open {
+                ForEach(model.chats.filter { $0.project == path }) { chat in chatRow(chat).padding(.leading, 10) }
+            }
+        }
     }
 
     private func chatRow(_ chat: AethyrosChat) -> some View {
@@ -272,10 +401,12 @@ struct AethyrosWorkspace: View {
                 VStack(alignment: .leading, spacing: 22) {
                     if let chat = model.activeChat {
                         ForEach(Array(chat.shown.enumerated()), id: \.element.id) { index, ref in
-                            turnView(ref, index: index).id(ref.id)
+                            if ref.address != "aethyros" || model.duoLive[ref.id]?.hasWorkerActivity == true {
+                                turnView(ref, index: index).id(ref.id)
                                 .onScrollVisibilityChange(threshold: 0.01) { shown in
                                     if shown { inView.insert(ref.id) } else { inView.remove(ref.id) }
                                 }
+                            }
                         }
                         if let mark = chat.rewind {
                             RewindBanner(mark: mark, hidden: chat.turns.count - mark.index, palette: p, reduced: reduced) {
@@ -285,7 +416,7 @@ struct AethyrosWorkspace: View {
                     } else {
                         emptyState
                     }
-                    Color.clear.frame(height: 190).id("bottom")
+                    Color.clear.frame(height: composerCollapsed ? 80 : 190).id("bottom")
                 }
                 .frame(maxWidth: 780)
                 .padding(.horizontal, 28).padding(.top, 34)
@@ -295,9 +426,16 @@ struct AethyrosWorkspace: View {
                 .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: model.activeChat?.rewind)
             }
             .scrollIndicators(.never)
+            .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY <= 56
+            } action: { _, nearBottom in
+                if userScrolling || nearBottom { followOutput = nearBottom }
+            }
             .overlay(alignment: .trailing) {
-                if let chat = model.activeChat, chat.shown.count > 1 {
-                    ChatRail(turns: chat.shown, visible: inView, palette: p, reduced: reduced) { id in
+                if let chat = model.activeChat, chat.shown.filter({ $0.address != "aethyros" }).count > 1 {
+                    ChatRail(turns: chat.shown.filter { $0.address != "aethyros" }, visible: inView, palette: p, reduced: reduced) { id in
+                        followOutput = false
                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { reader.scrollTo(id, anchor: .top) }
                     }
                     .padding(.trailing, 12).padding(.top, 24).padding(.bottom, 170)
@@ -306,6 +444,18 @@ struct AethyrosWorkspace: View {
             }
             .onChange(of: model.activeChat?.shown.count) { _, _ in withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo("bottom", anchor: .bottom) } }
             .onChange(of: model.activeChatID) { _, _ in inView = []; reader.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: outputRevision) { _, _ in
+                if followOutput && !userScrolling { reader.scrollTo("bottom", anchor: .bottom) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !followOutput && workerOutput != nil {
+                    Button {
+                        followOutput = true
+                        reader.scrollTo("bottom", anchor: .bottom)
+                    } label: { Label("Latest", systemImage: "arrow.down").font(AethyrosFont.font(12, .medium)) }
+                    .buttonStyle(.bordered).padding(.trailing, 22).padding(.bottom, composerCollapsed ? 76 : 174)
+                }
+            }
         }
     }
 
@@ -344,14 +494,14 @@ struct AethyrosWorkspace: View {
     @ViewBuilder private func turnView(_ ref: TurnRef, index: Int) -> some View {
         let locked = model.submitting || (model.activeChat?.turns.contains { model.turns[$0.id].map { !$0.terminal } ?? false } ?? false)
         VStack(alignment: .leading, spacing: 12) {
-            UserMessage(ref: ref, palette: p, locked: locked, reduced: reduced,
+            if ref.address != "aethyros" { UserMessage(ref: ref, palette: p, locked: locked, reduced: reduced,
                         rewind: {
                             Task {
                                 // The rewound message goes back into the composer, ready to send again or change.
                                 if await model.rewind(store, to: index) { text = ref.message; dockFocus += 1 }
                             }
                         },
-                        edit: { newText in await model.edit(store, at: index, text: newText) })
+                        edit: { newText in await model.edit(store, at: index, text: newText) }) }
             if ref.strategy == "duo" { duoTurn(ref, index: index) } else { earlierTurn(ref.id) }
         }
     }
@@ -422,6 +572,12 @@ struct AethyrosWorkspace: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { model.select(id); inspector = .aethyros; inspectorShown = true }
+            ForEach(live.delegates) { delegate in
+                AethyrosDelegateCard(delegate: delegate, palette: p, reduced: reduced) {
+                    withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (id, delegate.id) }
+                }
+                .transition(.aethyrosRow(reduced: reduced))
+            }
             let retry: () -> Void = {
                 // The same message again, from where it was sent: the chat rewinds to it and sends it once more.
                 Task { _ = await model.edit(store, at: index, text: ref.message) }
@@ -507,13 +663,16 @@ struct AethyrosWorkspace: View {
                 }
             }
             .padding(4).background(Capsule().fill(p.chip.opacity(0.7)))
-            ScrollView {
-                switch inspector {
-                case .aethyros: aethyrosInspector
-                case .memory: MemoryPane(store: store, accent: p.gold).padding(.top, 4)
+            if inspector == .memory {
+                ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
+            } else {
+                if model.selectedID != nil {
+                    DisclosureGroup("Activity", isExpanded: $activityShown) {
+                        ScrollView { aethyrosInspector }.scrollIndicators(.never).frame(maxHeight: 224)
+                    }.font(AethyrosFont.font(12.5, .medium)).foregroundStyle(p.muted)
                 }
+                supervisorChat
             }
-            .scrollIndicators(.never)
         }
         .padding(14)
         .background {
@@ -521,6 +680,68 @@ struct AethyrosWorkspace: View {
                 .aethyrosGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), dark: dark)
         }
         .padding(.trailing, 12).padding(.bottom, 12).padding(.top, 4)
+    }
+
+    private var supervisorChat: some View {
+        let messages = model.supervisorMessages
+        let directRunning = model.liveDuo != nil && model.activeChat?.shown.last?.direct == true
+        let working = model.activeChat?.shown.reversed().contains { ref in
+            if model.duoLive[ref.id]?.active.contains(where: { $0.lens == "chat" }) == true { return true }
+            return ref.address == "aethyros" && model.turns[ref.id]?.terminal == false
+        } ?? false
+        return VStack(alignment: .leading, spacing: 9) {
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if messages.isEmpty {
+                            Text("Ask about the worker’s progress, decisions, or next step.")
+                                .font(AethyrosFont.font(13)).foregroundStyle(p.muted)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+                        }
+                        ForEach(messages) { message in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(message.fromUser ? "You" : "Aethyros")
+                                    .font(AethyrosFont.font(11.5, .semibold)).foregroundStyle(message.fromUser ? p.muted : p.signal)
+                                Text(DuoSession.markdown(message.text)).font(AethyrosFont.font(13))
+                                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(9).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(message.fromUser ? p.chip.opacity(0.65) : p.card))
+                        }
+                        if working { ProgressView("Aethyros is replying…").controlSize(.small).font(.footnote).foregroundStyle(p.muted) }
+                        Color.clear.frame(height: 1).id("supervisor-bottom")
+                    }
+                }
+                .defaultScrollAnchor(.bottom).scrollIndicators(.never)
+                .onChange(of: messages.last?.id) { _, _ in reader.scrollTo("supervisor-bottom", anchor: .bottom) }
+            }
+            if directRunning {
+                Text("Aethyros can answer when the Direct turn finishes.").font(.footnote).foregroundStyle(p.muted)
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Message Aethyros", text: $supervisorDraft, axis: .vertical)
+                    .textFieldStyle(.plain).lineLimit(1...5).font(AethyrosFont.font(13))
+                Button { Task { await sendSupervisor() } } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26).background(Circle().fill(p.gold)).foregroundStyle(p.goldInk)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Send to Aethyros")
+                .disabled(supervisorDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || directRunning || working || sendingSupervisor || model.submitting)
+            }
+            .padding(8).background(RoundedRectangle(cornerRadius: 12).fill(p.card))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.hairline))
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func sendSupervisor() async {
+        let draft = supervisorDraft
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !sendingSupervisor else { return }
+        sendingSupervisor = true
+        defer { sendingSupervisor = false }
+        if await model.send(store, text: draft, options: options, supervisor: true), supervisorDraft == draft {
+            supervisorDraft = ""
+        }
     }
 
     /// The message before `id`, when Aethyros was still learning from it as `id` started.
@@ -537,7 +758,7 @@ struct AethyrosWorkspace: View {
             AethyrosPanel(live: model.duoLive[id] ?? DuoLive(), running: model.duoLive[id]?.reviewed == nil && (model.turns[id].map { !$0.terminal } ?? false),
                         brain: "Brain: " + (AethyrosBrain.current.modelID.split(separator: "/").last.map(String.init) ?? AethyrosBrain.current.modelID)
                             + (model.duoLive[id]?.brainVariant.map { " · \(ReasoningLevel.title($0))" } ?? ""),
-                        worker: ref.model, beside: beside(id), palette: p, reduced: reduced)
+                        beside: beside(id), palette: p, reduced: reduced)
                 .padding(.top, 2)
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -552,15 +773,16 @@ struct AethyrosWorkspace: View {
 
 /// A soft, static field of warm light behind the glass, so the panels refract something. Drawn once; no animation.
 struct AethyrosAmbient: View {
-    let dark: Bool
+    let palette: AethyrosPalette
     var body: some View {
-        let p = AethyrosPalette(dark: dark)
+        let p = palette
+        let dark = p.dark
         ZStack {
             p.canvas
             Canvas { context, size in
                 let blobs: [(CGPoint, CGFloat, Color, Double)] = [
-                    (CGPoint(x: size.width * 0.14, y: size.height * 0.18), 0.42, Color(hex: 0xD4B26A), dark ? 0.10 : 0.20),
-                    (CGPoint(x: size.width * 0.86, y: size.height * 0.14), 0.38, Color(hex: 0xC9A35A), dark ? 0.07 : 0.14),
+                    (CGPoint(x: size.width * 0.14, y: size.height * 0.18), 0.42, p.gold, dark ? 0.10 : 0.20),
+                    (CGPoint(x: size.width * 0.86, y: size.height * 0.14), 0.38, p.signal, dark ? 0.07 : 0.14),
                     (CGPoint(x: size.width * 0.74, y: size.height * 0.94), 0.46, Color(hex: 0x8C7A5B), dark ? 0.10 : 0.12),
                     (CGPoint(x: size.width * 0.3, y: size.height * 0.96), 0.36, Color(hex: 0xE8D7B0), dark ? 0.05 : 0.22),
                 ]

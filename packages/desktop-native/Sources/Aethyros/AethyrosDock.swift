@@ -80,7 +80,6 @@ struct AethyrosDock: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         VStack(spacing: 0) {
-            if options.strategy == .aethyros { addressee.transition(.opacity) }
             if !model.attachments.isEmpty {
                 AttachmentStrip(items: $model.attachments, palette: palette, fg: fg, well: well, reduced: reduced)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -141,37 +140,6 @@ struct AethyrosDock: View {
     }
 
     /// Who an Aethyros-mode message is for: the worker, or Aethyros itself (which reads the worker's whole session).
-    private var addressee: some View {
-        HStack(spacing: 8) {
-            Text("To").font(AethyrosFont.font(12)).foregroundStyle(soft(0.4))
-            HStack(spacing: 2) {
-                ForEach([("worker", "Worker"), ("aethyros", "Aethyros")], id: \.0) { key, title in
-                    let active = options.address == key
-                    Button { withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { options.address = key } } label: {
-                        HStack(spacing: 5) {
-                            if key == "aethyros" { AethyrosMark(size: 11, ink: active ? Self.ink : palette.gold) }
-                            else { Image(systemName: "person.crop.circle").font(.system(size: 10.5, weight: .medium)) }
-                            Text(title).font(AethyrosFont.font(12, .medium))
-                        }
-                        .foregroundStyle(active ? (key == "aethyros" ? Self.ink : solidInk) : soft(0.65))
-                        .padding(.horizontal, 10).frame(height: 24)
-                        .background {
-                            if active { Capsule().fill(key == "aethyros" ? palette.gold : solid).matchedGeometryEffect(id: "addressee", in: pills) }
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Send to \(title)").accessibilityAddTraits(active ? .isSelected : [])
-                }
-            }
-            .padding(2).background(Capsule().fill(well))
-            Text(options.address == "aethyros" ? "Aethyros reads the whole session and answers you" : "Aethyros watches in the background")
-                .font(AethyrosFont.font(11.5)).foregroundStyle(soft(0.38)).lineLimit(1)
-                .contentTransition(.opacity)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16).padding(.top, 10)
-    }
 
     private var input: some View {
         HStack(alignment: .bottom, spacing: 10) {

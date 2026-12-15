@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 
 PROTOCOL = "2024-11-05"
+SKILLS_MODE = "--skills" in sys.argv
 TOOLS = [
     {"name": "pattern_search",
      "description": ("Search Aethyros's pattern memory: problems met in earlier tasks with their root cause and fix. Use it "
@@ -49,6 +50,21 @@ TOOLS = [
          "question": {"type": "string", "description": "What you need to know or decide"},
          "tried": {"type": "string", "description": "What you tried and what happened"}}, "required": ["question"]}},
 ]
+TASK_TYPE = {"type": "string", "description": "A task type ID returned by list or route"}
+ADD_SKILL = {"name": "add_skill", "description": "Save a new skill and register it with the router, only when the user explicitly asks.",
+             "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "markdown": {"type": "string"},
+                 "task_types": {"type": "array", "items": TASK_TYPE}}, "required": ["name", "markdown", "task_types"]}}
+SKILL_TOOLS = [
+    {"name": "list", "description": "List available skills and task types. Results are short descriptions, with no skill instructions.",
+     "inputSchema": {"type": "object", "properties": {"task_type": TASK_TYPE, "query": {"type": "string"}}}},
+    {"name": "route", "description": ("Recommend skills for this task or phase. Use the user's context to resolve any alternatives. "
+                                      "If it does not settle them, ask the user with the returned options before loading a skill."),
+     "inputSchema": {"type": "object", "properties": {"task": {"type": "string"}, "task_type": TASK_TYPE}, "required": ["task"]}},
+    {"name": "read", "description": "Read a chosen skill or a text resource it references. Continue only if it returns a next offset.",
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "resource": {"type": "string"},
+         "task_type": TASK_TYPE, "offset": {"type": "integer", "minimum": 0}}, "required": ["name"]}},
+    ADD_SKILL,
+]
 
 
 def service():
@@ -66,6 +82,16 @@ def call(method, path, body=None):
 
 
 def run_tool(name, args):
+    if name == "add_skill":
+        return json.dumps(call("POST", "/v1/skills", args), ensure_ascii=False)
+    if SKILLS_MODE and name in ("list", "route", "read"):
+        query = {key: value for key, value in args.items() if key != "query" and value is not None}
+        route = f"/{name}" if name != "list" else ""
+        result = call("GET", f"/v1/skills{route}?" + urllib.parse.urlencode(query))
+        if name == "list" and args.get("query"):
+            term = str(args["query"]).casefold()
+            result["skills"] = [row for row in result["skills"] if term in (row["name"] + " " + row["description"]).casefold()]
+        return json.dumps(result, ensure_ascii=False)
     if name == "pattern_search":
         query = str(args.get("query") or "").strip()
         if len(query) < 2:
@@ -111,9 +137,10 @@ def handle(message):
     method, mid = message.get("method"), message.get("id")
     if method == "initialize":
         return {"protocolVersion": (message.get("params") or {}).get("protocolVersion") or PROTOCOL,
-                "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "aethyros", "version": "1"}}
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "aethyros_skills" if SKILLS_MODE else "aethyros", "version": "1"}}
     if method == "tools/list":
-        return {"tools": TOOLS}
+        return {"tools": SKILL_TOOLS if SKILLS_MODE else [*TOOLS, ADD_SKILL]}
     if method == "tools/call":
         params = message.get("params") or {}
         try:
@@ -121,8 +148,11 @@ def handle(message):
             return {"content": [{"type": "text", "text": text}], "isError": False}
         except KeyError:
             raise ValueError(f"unknown tool {params.get('name')}")
+        except urllib.error.HTTPError as error:
+            detail = json.loads(error.read()).get("detail", "Request refused.")
+            return {"content": [{"type": "text", "text": str(detail)}], "isError": True}
         except Exception as error:   # the service is down or refused: reported to the model, not a protocol error
-            return {"content": [{"type": "text", "text": f"Aethyros pattern memory is unavailable ({type(error).__name__})."}], "isError": True}
+            return {"content": [{"type": "text", "text": f"The Aethyros service is unavailable ({type(error).__name__})."}], "isError": True}
     if method == "ping":
         return {}
     if mid is None:      # notifications (initialized, cancelled) need no answer

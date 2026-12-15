@@ -59,6 +59,7 @@ AGENT_PROMPT = """You are Aethyros, an agent that does software and research wor
 - Edit files with the edit tools rather than by printing them. Do not create files you do not need, and never commit, push or delete data unless the user asked for it.
 - When only the user can decide something that blocks you (an ambiguous requirement, an irreversible or destructive choice, a credential or preference), ask with the question tool: one clear question with a few short options. Do not ask what you can find out yourself.
 - Keep secrets secret: never print API keys, tokens or passwords from files or the environment.
+- For a task or phase that needs specialized skills, call aethyros_skills_route and read only the chosen skills. If the returned options conflict and the user's request or known preference does not resolve them, use the question tool with those options. Add a skill only when the user explicitly asks.
 
 # How you communicate
 - Be direct and concise. Lead with the answer or the result, then what matters about it.
@@ -146,18 +147,31 @@ def engine_config(root, resources, python):
         disabled.append("opencode")            # no built-in free tier
     config["disabled_providers"] = disabled
     guarded = {"edit": "ask", "bash": "ask", "browse_*": "ask", "browser_*": "ask"}
+    skill_write = {"aethyros_skills_add_skill": "ask", "aethyros_add_skill": "ask"}
+    guarded.update(skill_write)
+    delegation = {"task": {"*": "deny", "aethyros-researcher": "allow", "aethyros-implementer": "allow"}}
+    worker_prompt = AGENT_PROMPT + ("\nWhen it materially helps, use task with aethyros-researcher for evidence or "
+        "aethyros-implementer for a bounded change. State the goal, permitted scope, constraints and expected verification. "
+        "Use background mode for independent work and avoid overlapping writes. Integrate and verify the result yourself.")
     agents = config.get("agent") or {}
     agents[WORKER] = {"description": "Aethyros worker: does the user's task under Aethyros's supervision",
-                      "mode": "subagent", "hidden": True, "permission": guarded, "prompt": AGENT_PROMPT}
+                      "mode": "subagent", "hidden": True, "permission": {**guarded, **delegation}, "prompt": worker_prompt}
     agents[BRAIN] = {"description": "Aethyros brain: investigates in the background and supervises the worker",
-                     "mode": "subagent", "hidden": True, "permission": guarded, "prompt": AGENT_PROMPT}
+                     "mode": "subagent", "hidden": True, "permission": {**guarded, "task": "deny"}, "prompt": AGENT_PROMPT}
     agents[DIRECT] = {"description": "Aethyros Direct: the worker alone, no supervision",
-                      "mode": "subagent", "hidden": True, "prompt": AGENT_PROMPT}
+                      "mode": "subagent", "hidden": True, "permission": {**skill_write, **delegation}, "prompt": worker_prompt}
+    agents["aethyros-researcher"] = {"description": "Read-only researcher. Reports evidence and uncertainty.", "mode": "subagent",
+        "prompt": AGENT_PROMPT + "\nInvestigate the brief. Report concrete evidence and what remains uncertain. Do not edit or delegate.",
+        "permission": {**guarded, "edit": "deny", "bash": "deny", "task": "deny"}}
+    agents["aethyros-implementer"] = {"description": "Implements and verifies a bounded change.", "mode": "subagent",
+        "prompt": AGENT_PROMPT + "\nImplement the assigned changes, stay inside their scope, and report exact verification. Do not delegate.",
+        "permission": {**guarded, "task": "deny"}}
     config["agent"] = agents
     servers = config.get("mcp") or {}
     servers["aethyros"] = {"type": "local", "enabled": True,
                            "command": [str(python), "-E", "-s", "-B", str(resources / "aethyros" / "mcp_server.py")],
                            "environment": {"AETHYROS_DATA": str(root)}}
+    servers["aethyros_skills"] = {**servers["aethyros"], "command": [*servers["aethyros"]["command"], "--skills"]}
     config["mcp"] = servers
     return config
 
@@ -354,7 +368,8 @@ def app_for(host):
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def service(path: str, request: Request):
-        return await relay(request, f"{host.service_url}/{path}", {"Authorization": f"Bearer {host.service_token}"})
+        return await relay(request, f"{host.service_url}/{path}", {"Authorization": f"Bearer {host.service_token}"},
+                           stream=path.endswith("/stream") and "/delegates/" in path)
 
     @app.api_route("/engine/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def engine(path: str, request: Request):

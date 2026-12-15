@@ -9,6 +9,7 @@ struct AethyrosChat: Codable, Identifiable, Equatable {
     var turns: [TurnRef]
     var created: Date
     var updated: Date
+    var project: String? = nil
     /// Rewound to just before a turn: the turns from `rewind.index` on are hidden, and dropped for good when
     /// the chat continues; Undo brings them back until then.
     var rewind: ChatRewind?
@@ -112,10 +113,24 @@ struct ChatOptions {
 
 extension AethyrosModel {
     var activeChat: AethyrosChat? { chats.first { $0.id == activeChatID } }
+    var currentProject: String? { activeChat == nil ? draftProject : activeChat?.project }
+    var knownProjects: [String] {
+        Array(Set(projects + chats.compactMap(\.project))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
 
     func newChat() {
+        draftProject = currentProject
         activeChatID = nil
         selectedID = nil
+    }
+
+    func newChat(in project: String?) {
+        newChat()
+        draftProject = project
+        if let project, !projects.contains(project) {
+            projects.append(project)
+            UserDefaults.standard.set(projects, forKey: "aethyros.projects")
+        }
     }
 
     func openChat(_ id: String, store: SessionStore) {
@@ -201,24 +216,26 @@ extension AethyrosModel {
         return summary
     }
 
-    /// Sends a chat message. Both modes run the worker in the chat's own engine session (one per chat):
+    /// Sends a chat message. Both modes run the worker in the chat's own engine session (one per chat, ADR 0018):
     /// Aethyros adds its brain, memory and learning; Direct runs the worker alone.
-    func send(_ store: SessionStore, text: String, options: ChatOptions) async -> Bool {
-        let files = attachments.map { $0.url.path(percentEncoded: false) }
+    func send(_ store: SessionStore, text: String, options: ChatOptions, supervisor: Bool = false) async -> Bool {
+        let files = supervisor ? [] : attachments.map { $0.url.path(percentEncoded: false) }
         var message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if message.isEmpty && !files.isEmpty { message = files.count == 1 ? "Take a look at the attached file." : "Take a look at the attached files." }
-        guard !message.isEmpty else { return false }
+        guard !message.isEmpty, !submitting else { return false }
         guard let model = store.model else { error = "Choose a model first: provider / model, at the top of the chat."; return false }
+        let startingChatID = activeChatID
+        let project = currentProject
         // A running turn: the message joins it instead of starting a new turn.
         if let live = liveDuo {
-            let delivered = await say(store, live, message, to: options.strategy == .direct ? "worker" : options.address, files: files)
+            let delivered = await say(store, live, message, to: supervisor ? "aethyros" : options.strategy == .direct ? "worker" : options.address, files: files)
             if delivered && !files.isEmpty { attachments = [] }
             return delivered
         }
-        let direct = options.strategy == .direct
+        let direct = !supervisor && options.strategy == .direct
         // An Aethyros message goes to Aethyros itself when the composer says so, or when it starts with @aethyros.
         let mention = !direct && message.lowercased().hasPrefix("@aethyros")
-        let address = !direct && (mention || options.address == "aethyros") ? "aethyros" : "worker"
+        let address = !direct && (supervisor || mention || options.address == "aethyros") ? "aethyros" : "worker"
         let objective = mention ? String(message.dropFirst("@aethyros".count)).trimmingCharacters(in: .whitespaces) : message
         // A rewound chat continues in its session from the rewind point (the service drops what was rewound first).
         let rewound = activeChat?.rewind
@@ -234,6 +251,7 @@ extension AethyrosModel {
                                        // ask or full access, and when to compact the chat's context.
                                        "permission_mode": AethyrosPermissions.mode, "compact_at": AethyrosCompaction.threshold]
             if let session { body["session"] = session }
+            if let project { body["project"] = project }
             if !files.isEmpty { body["attachments"] = files }
             // Each model's reasoning level, when one was chosen and the model still offers it.
             if let level = ReasoningLevel.chosen(model, among: ReasoningLevel.variants(model, in: store)) { body["variant"] = level }
@@ -246,6 +264,11 @@ extension AethyrosModel {
                 body["brain_parallel"] = AethyrosAttention.parallel
                 body["brain_depth"] = AethyrosAttention.depth
                 body["address"] = address
+                if address == "aethyros" {
+                    body["supervisor_history"] = supervisorMessages.suffix(8).map {
+                        String((($0.fromUser ? "You: " : "Aethyros: ") + $0.text).prefix(4000))
+                    }
+                }
                 body["retrieval"] = ["search": true, "urls": true]
                 if memoryOn { body["memory"] = ["record": true, "retrieve": true] }
             }
@@ -255,7 +278,7 @@ extension AethyrosModel {
                               attachments: files.isEmpty ? nil : files)
             if !files.isEmpty { attachments = [] }
             let now = Date()
-            if let index = chats.firstIndex(where: { $0.id == activeChatID }) {
+            if let index = chats.firstIndex(where: { $0.id == startingChatID }) {
                 if let rewound {
                     chats[index].turns.removeSubrange(min(rewound.index, chats[index].turns.count)...)
                     chats[index].rewind = nil
@@ -264,19 +287,48 @@ extension AethyrosModel {
                 chats[index].turns.append(ref); chats[index].updated = now
                 let chat = chats.remove(at: index); chats.insert(chat, at: 0)
             } else {
-                let chat = AethyrosChat(id: UUID().uuidString, title: String(message.prefix(70)), turns: [ref], created: now, updated: now)
-                chats.insert(chat, at: 0); activeChatID = chat.id
+                let chat = AethyrosChat(id: UUID().uuidString, title: String(message.prefix(70)), turns: [ref], created: now, updated: now, project: project)
+                chats.insert(chat, at: 0)
+                if activeChatID == startingChatID { activeChatID = chat.id }
             }
             AethyrosChats.save(chats)
             turns[ref.id] = TurnSummary(id: ref.id, objective: message, status: "QUEUED", strategy: "duo", mode: nil, chosen: nil,
                                         answer: nil, question: nil, uncertainties: [], claims: 0, backed: 0, memoryUsed: 0, model: modelName)
-            select(ref.id)
+            if activeChat?.turns.contains(where: { $0.id == ref.id }) == true { select(ref.id) }
             error = nil
             return true
         } catch {
             self.error = error.localizedDescription
             return false
         }
+    }
+
+    struct SupervisorMessage: Identifiable {
+        let id: String
+        let fromUser: Bool
+        let text: String
+    }
+
+    var supervisorMessages: [SupervisorMessage] {
+        guard let chat = activeChat else { return [] }
+        var messages: [SupervisorMessage] = []
+        for ref in chat.shown {
+            if ref.address == "aethyros" {
+                messages.append(SupervisorMessage(id: ref.id, fromUser: true, text: ref.message))
+            }
+            for entry in duoLive[ref.id]?.items ?? [] {
+                switch entry {
+                case .you(_, let text, true): messages.append(.init(id: ref.id + entry.id, fromUser: true, text: text))
+                case .reply(_, let text): messages.append(.init(id: ref.id + entry.id, fromUser: false, text: text))
+                default: break
+                }
+            }
+            if ref.address == "aethyros", let turn = turns[ref.id], turn.terminal,
+               !messages.contains(where: { !$0.fromUser && $0.id.hasPrefix(ref.id) }) {
+                messages.append(.init(id: ref.id + "result", fromUser: false, text: turn.answer ?? "Aethyros couldn't answer this message."))
+            }
+        }
+        return messages
     }
 
 

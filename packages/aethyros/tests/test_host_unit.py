@@ -14,7 +14,11 @@ def test_engine_config_has_aethyros_agents_no_free_tier_and_its_mcp_server(tmp_p
     config = H.engine_config(tmp_path, Path("/res"), Path("/res/python/bin/python3.12"))
     assert "opencode" in config["disabled_providers"]
     assert {H.WORKER, H.BRAIN, H.DIRECT} <= set(config["agent"])
-    assert config["agent"][H.WORKER]["permission"]["bash"] == "ask" and "permission" not in config["agent"][H.DIRECT]
+    assert config["agent"][H.WORKER]["permission"]["bash"] == "ask"
+    assert config["agent"][H.DIRECT]["permission"]["aethyros_skills_add_skill"] == "ask"
+    assert config["agent"][H.WORKER]["permission"]["task"]["aethyros-researcher"] == "allow"
+    assert config["agent"]["aethyros-researcher"]["permission"]["edit"] == "deny"
+    assert config["mcp"]["aethyros_skills"]["command"][-1] == "--skills"
     assert config["agent"][H.BRAIN]["prompt"].startswith("You are Aethyros")
     assert config["mcp"]["aethyros"]["command"][-1] == "/res/aethyros/mcp_server.py"
     numes = config["provider"]["numes"]

@@ -45,6 +45,23 @@ def test_similar_work_is_found_by_shared_words_and_unrelated_work_is_not(store):
     assert k.by_text("bake sourdough bread") == []
 
 
+def test_contextual_recall_checks_transferable_principles_without_inheriting_sibling_knowledge(store):
+    from pathlib import Path
+
+    home = Path.home()
+    current, sibling = (str(home / "projects" / part) for part in ("orders", "warehouse"))
+    k = K.Knowledge(store, "local", project=current, contextual=True)
+    previous = k.add("knowledge", "Warehouse reservations", "The warehouse reservation retry worker lives in stock.py.",
+                     subject=sibling, anchors=[sibling])
+    k.add("knowledge", "Old home summary", "All kinds of completely unrelated information.", subject=str(home), anchors=[str(home)])
+    abstraction = k.add("abstraction", "Key reservation retries", "Make reservation retries idempotent by recording the first result.",
+                        applies="idempotent reservation retries", anchors=[sibling])
+    assert k.by_anchor([str(home), str(home / "projects")]) == []
+    assert [r["id"] for r, _, _ in k.by_anchor([sibling])] == [previous]
+    assert [r["id"] for r, _, _ in k.by_text("Implement idempotent reservation retries")] == [abstraction]
+    assert k.by_text("Fix the color of warehouse icons") == []
+
+
 def test_an_update_supersedes_the_old_memory_and_deletion_removes_it(store):
     k = K.Knowledge(store, "local")
     old = k.add("knowledge", "App v1", "The app before the refactor, with its old layout.", subject="/srv/app", anchors=["/srv/app"])

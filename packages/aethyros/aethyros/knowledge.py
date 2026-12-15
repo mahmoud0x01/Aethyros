@@ -108,24 +108,37 @@ def git_root(path):
     return None
 
 
+def broad_folder(path):
+    location = Path(os.path.normpath(path))
+    home = Path.home()
+    return location == home or location in home.parents
+
+
+def has_project_marker(path):
+    folder = Path(path)
+    return (folder / ".git").exists() or any((folder / marker).exists() for marker in MARKERS)
+
+
 def project_root(path):
     """The project a local path belongs to: its git repository, else the nearest folder with a build manifest, else the
     folder itself. Paths that do not exist (or are not local) are returned as given."""
     if not path.startswith("/"):
         return path
-    p = Path(path)
+    p = Path(path).resolve()
+    if broad_folder(p):
+        return ""
     if not p.exists():
         return path
     if p.is_file():
         p = p.parent
-    if root := git_root(p):
+    if (root := git_root(p)) and not broad_folder(root):
         return str(root)
     current = p
     for _ in range(6):
+        if broad_folder(current):
+            break
         if any((current / m).exists() for m in MARKERS):
             return str(current)
-        if current.parent == current or current == Path.home():
-            break
         current = current.parent
     return str(p)
 
@@ -135,9 +148,9 @@ def subject_anchors(subject, extra=()):
     out = []
     for value in [*anchors(subject), *extra]:
         for a in (value, project_root(value)):
-            if a and a not in out:
+            if a and a not in out and (not a.startswith("/") or not broad_folder(a)):
                 out.append(a)
-    if not out and subject.strip():
+    if not out and subject.strip() and not subject.strip().startswith(("/", "~")):
         out.append(subject.strip().lower()[:200])
     return out[:6]
 
@@ -145,6 +158,8 @@ def subject_anchors(subject, extra=()):
 def relation(memory_anchor, wanted):
     """How a remembered subject relates to one named now: the same, the one named is inside it, or it is inside the
     one named (a parent folder that contains a known project)."""
+    if any(p.startswith("/") and broad_folder(p) for p in (memory_anchor, wanted)):
+        return None
     if memory_anchor == wanted:
         return "same"
     if wanted.startswith(memory_anchor.rstrip("/") + "/"):
@@ -370,8 +385,13 @@ def card(row, change=None, match=None, score=None):
 
 
 class Knowledge:
-    def __init__(self, store, principal="local"):
+    def __init__(self, store, principal="local", project=None, contextual=False):
         self.store, self.principal = store, principal
+        self.project = project
+        self.contextual = contextual
+
+    def in_project(self, row):
+        return bool(self.project and any(relation(self.project, anchor) in ("same", "inside") for anchor in row["anchors"]))
 
     def add(self, kind, title, body, *, subject="", anchors=(), applies="", evidence=(), sources=(), fingerprint=None,
             task_id=None, session=None, confidence=0.7, replaces=None):
@@ -414,8 +434,13 @@ class Knowledge:
                 continue
             best = None
             for anchor in row["anchors"]:
+                if anchor.startswith("/") and broad_folder(anchor):
+                    continue
                 for w in paths:
                     rel = relation(anchor, w)
+                    # A general parent path is not a request for every project nested underneath it.
+                    if rel == "contains" and self.contextual and w != self.project:
+                        continue
                     if rel and (best is None or ANCHOR_SCORE[rel] > ANCHOR_SCORE[best[0]]):
                         best = (rel, anchor)
                 base = anchor.rstrip("/").rsplit("/", 1)[-1].lower()
@@ -423,7 +448,17 @@ class Knowledge:
                     best = ("name", anchor)
             if best and (row["id"] not in hits or ANCHOR_SCORE[best[0]] > hits[row["id"]][0]):
                 hits[row["id"]] = (ANCHOR_SCORE[best[0]], best[0], row)
-        ranked = sorted(hits.values(), key=lambda h: (h[0], h[2]["created_at"]), reverse=True)
+        # A basename shared by several projects is ambiguous unless the selected project resolves it.
+        named_projects = {}
+        for _, rel, row in hits.values():
+            if rel == "name":
+                for anchor in row["anchors"]:
+                    base = anchor.rsplit("/", 1)[-1].lower()
+                    if base in labels:
+                        named_projects.setdefault(base, set()).add(anchor)
+        ranked = sorted((h for h in hits.values() if h[1] != "name" or not self.contextual or self.in_project(h[2]) or
+                         any(named_projects.get(a.rsplit("/", 1)[-1].lower()) == {a} for a in h[2]["anchors"])),
+                        key=lambda h: (h[0], self.in_project(h[2]), h[2]["created_at"]), reverse=True)
         return [(row, rel, score) for score, rel, row in ranked[:limit]]
 
     def by_text(self, text, kinds=KINDS, exclude=(), exclude_session=None, limit=6):
@@ -446,10 +481,15 @@ class Knowledge:
         for row in rows:
             if row["id"] in exclude or (exclude_session and row["session"] == exclude_session):
                 continue
+            reusable = row["kind"] in ("technique", "abstraction")
+            if self.contextual and not reusable and not self.in_project(row):
+                continue
             have = set(terms(" ".join([row["subject"], row["title"], row["body"], row["applies"]]), 400))
             shared = sum(w in have for w in wanted)
             share = shared / min(len(wanted), 12)
-            if shared >= MIN_SHARED and share >= MIN_SHARE:
+            applies = len(set(wanted) & set(terms(row["applies"])))
+            outside = self.contextual and not self.in_project(row)
+            if shared >= MIN_SHARED and share >= MIN_SHARE and (not outside or applies >= 2):
                 scored.append((share, float(row["rank"]), row))
         scored.sort(key=lambda s: (s[0], s[1], s[2]["created_at"]), reverse=True)
         return [(row, "words", share) for share, _, row in scored[:limit]]
@@ -501,8 +541,9 @@ class Recall:
         if not self.retrieve:
             return []
         out = []
-        for row, rel, score in self.knowledge.by_anchor(anchors(text) + sorted(names(text)), exclude_session=exclude_session):
-            anchor = next((a for a in row["anchors"] if a.startswith("/")), None)
+        wanted = ([self.knowledge.project] if self.knowledge.project else []) + anchors(text) + sorted(names(text))
+        for row, rel, score in self.knowledge.by_anchor(wanted, exclude_session=exclude_session):
+            anchor = next((a for a in row["anchors"] if a.startswith("/") and not broad_folder(a)), None)
             change = changes(anchor, row["fingerprint"]) if anchor and row["fingerprint"] else {"state": "unknown"}
             out.append((row, rel, score, change))
         return out
