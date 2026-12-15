@@ -6,52 +6,60 @@ struct AethyrosReplyContent: View {
     let source: String
     let palette: AethyrosPalette
     var size: CGFloat = 15
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var frameTint: Color { Color(hex: palette.dark ? 0x244C60 : 0xC1E3ED) }
+    private var frameShape: RoundedRectangle { RoundedRectangle(cornerRadius: 13, style: .continuous) }
 
     var body: some View {
         let document = ReplyDocument.parse(source)
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(document.blocks) { block in
-                switch block.kind {
-                case .header(let level):
-                    prose(block.text, size: size + CGFloat(max(1, 7 - level * 2)), weight: .semibold)
-                        .accessibilityAddTraits(.isHeader)
-                case .codeBlock(let language):
-                    let code = String(block.text.characters).trimmingCharacters(in: .newlines)
-                    if language?.lowercased() == "chart", let chart = ReplyChart(code) {
-                        chartView(chart)
-                    } else if language?.lowercased() == "mermaid", let diagram = ReplyFlowchart(code) {
-                        flowchart(diagram)
-                    } else {
-                        ScrollView(.horizontal) {
-                            Text(code).font(.system(size: max(11, size - 2), design: .monospaced))
-                                .fixedSize().padding(11)
-                        }
-                        .background(palette.chip.opacity(0.65), in: RoundedRectangle(cornerRadius: 9))
-                        .accessibilityLabel(language.map { "\($0) code" } ?? "Code")
-                    }
-                case .thematicBreak:
-                    Divider().overlay(palette.hairline)
-                case .table:
-                    table(block)
-                default:
-                    if block.quoted {
-                        prose(block.text, size: size).foregroundStyle(palette.muted)
-                            .padding(.leading, 10)
-                            .overlay(alignment: .leading) { Rectangle().fill(palette.hairline).frame(width: 2) }
-                    } else if let marker = block.marker {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(marker).font(AethyrosFont.font(size)).foregroundStyle(palette.muted)
-                                .accessibilityHidden(true)
-                            prose(block.text, size: size)
-                        }.padding(.leading, CGFloat(max(0, block.depth - 1)) * 14)
-                    } else {
-                        prose(block.text, size: size)
-                    }
-                }
+        GlassEffectContainer(spacing: 0) {
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(document.blocks) { block in blockView(block) }
             }
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func blockView(_ block: ReplyDocument.Block) -> some View {
+        switch block.kind {
+        case .header(let level):
+            prose(block.text, size: size + CGFloat(max(1, 7 - level * 2)), weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
+        case .codeBlock(let language):
+            let code = String(block.text.characters).trimmingCharacters(in: .newlines)
+            if language?.lowercased() == "chart", let chart = ReplyChart(code) {
+                chartView(chart)
+            } else if language?.lowercased() == "mermaid", let diagram = ReplyFlowchart(code) {
+                flowchart(diagram)
+            } else {
+                ScrollView(.horizontal) {
+                    Text(code).font(.system(size: max(11, size - 2), design: .monospaced))
+                        .fixedSize().padding(11)
+                }
+                .background { frameSurface }
+                .accessibilityLabel(language.map { "\($0) code" } ?? "Code")
+            }
+        case .thematicBreak:
+            Divider().overlay(palette.hairline)
+        case .table:
+            table(block)
+        default:
+            if block.quoted {
+                prose(block.text, size: size).foregroundStyle(palette.muted)
+                    .padding(.leading, 10)
+                    .overlay(alignment: .leading) { Rectangle().fill(palette.hairline).frame(width: 2) }
+            } else if let marker = block.marker {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(marker).font(AethyrosFont.font(size)).foregroundStyle(palette.muted)
+                        .accessibilityHidden(true)
+                    prose(block.text, size: size)
+                }.padding(.leading, CGFloat(max(0, block.depth - 1)) * 14)
+            } else {
+                prose(block.text, size: size)
+            }
+        }
     }
 
     private func prose(_ text: AttributedString, size: CGFloat, weight: Font.Weight = .regular) -> some View {
@@ -64,9 +72,20 @@ struct AethyrosReplyContent: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// One tinted lens behind the artifact. The text, axes, and node labels stay on the foreground layer.
+    @ViewBuilder private var frameSurface: some View {
+        let shape = frameShape
+        if reduceTransparency {
+            shape.fill(Color(hex: palette.dark ? 0x1B3543 : 0xE0EFF3))
+                .overlay(shape.strokeBorder(frameTint))
+        } else {
+            shape.fill(frameTint.opacity(palette.dark ? 0.39 : 0.49))
+                .aethyrosGlass(shape, tint: frameTint.opacity(palette.dark ? 0.20 : 0.22), dark: palette.dark)
+        }
+    }
+
     private func table(_ block: ReplyDocument.Block) -> some View {
         let columns: [PresentationIntent.TableColumn] = if case .table(let columns) = block.kind { columns } else { [] }
-        let shape = RoundedRectangle(cornerRadius: 9)
         return ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(block.rows.indices, id: \.self) { row in
@@ -87,13 +106,12 @@ struct AethyrosReplyContent: View {
                                 .gridColumnAlignment(alignment)
                         }
                     }
-                    .background(block.rows[row].header ? palette.chip : .clear)
-                    if row < block.rows.count - 1 { Divider().overlay(palette.hairline).gridCellUnsizedAxes(.horizontal) }
+                    .background(block.rows[row].header ? frameTint.opacity(palette.dark ? 0.22 : 0.36) : .clear)
+                    if row < block.rows.count - 1 { Divider().gridCellUnsizedAxes(.horizontal) }
                 }
             }
-            .background(palette.card)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(palette.hairline))
+            .clipShape(frameShape)
+            .background { frameSurface }
         }
     }
 
@@ -113,8 +131,7 @@ struct AethyrosReplyContent: View {
             .accessibilityLabel(chart.title ?? "Chart")
         }
         .padding(12)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(palette.hairline))
+        .background { frameSurface }
     }
 
     private func flowchart(_ chart: ReplyFlowchart) -> some View {
@@ -151,14 +168,13 @@ struct AethyrosReplyContent: View {
                     Text(node.label).font(AethyrosFont.font(12, .medium)).multilineTextAlignment(.center)
                         .lineLimit(2).padding(.horizontal, 6)
                         .frame(width: box.width, height: box.height)
-                        .background(palette.panel, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette.hairline))
+                        .background(palette.panel.opacity(0.84), in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(frameTint.opacity(0.65)))
                         .position(point(node.id))
                 }
             }
             .frame(width: width, height: height)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(palette.hairline))
+            .background { frameSurface }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Flowchart")
