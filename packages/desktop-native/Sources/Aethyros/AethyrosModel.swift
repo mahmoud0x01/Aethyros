@@ -179,7 +179,7 @@ final class AethyrosModel {
             // Validation errors come as a list; show their messages rather than a bare status code. Memory refusals
             // carry a typed reason instead.
             let text = detail?.string ?? reply?["refused"]?.string ?? detail?.array.compactMap { $0["msg"]?.string }.joined(separator: "; ")
-            throw EngineError(text.flatMap { $0.isEmpty ? nil : $0 } ?? "The Aethyros service answered \(code).")
+            throw EngineError(text.flatMap { $0.isEmpty ? nil : $0 } ?? "The Aethyros service answered \(code).", statusCode: code)
         }
         return data
     }

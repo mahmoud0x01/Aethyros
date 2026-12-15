@@ -455,7 +455,7 @@ class Runtime:
                 self.progress()
                 await asyncio.sleep(POLL)
                 continue
-            if "ask" in self.pending.values() or control.worker_notes or (control.directive and not control.directive.get("sent")):
+            if {"ask", "chat"}.intersection(self.pending.values()) or control.worker_notes or (control.directive and not control.directive.get("sent")):
                 # Aethyros is answering the worker (aethyros_ask), or has something for it: the turn is not over yet.
                 await asyncio.sleep(POLL)
                 continue
@@ -691,12 +691,20 @@ class Runtime:
     # ---- talking to the worker ---------------------------------------------------------------------------------------
 
     async def send(self, text, files=()):
+        scope = self.project_scope()
         if self.solo:
-            await self.sessions.prompt(self.worker, text, agent=SOLO_AGENT, model=self.task.model,
+            await self.sessions.prompt(self.worker, text, agent=SOLO_AGENT, model=self.task.model, system=scope,
                                        variant=self.task.variant, files=files)
         else:
-            await self.sessions.prompt(self.worker, text, agent=WORKER_AGENT, model=self.task.model, system=WORKER,
+            await self.sessions.prompt(self.worker, text, agent=WORKER_AGENT, model=self.task.model,
+                                       system=WORKER + ("\n\n" + scope if scope else ""),
                                        variant=self.task.variant, files=files)
+
+    def project_scope(self):
+        if self.task.project:
+            return (f"Selected project folder: {json.dumps(self.task.project)}. Use it as the root of this task. "
+                    "Nearby folders share no implied context. Inspect outside the selected folder only when concrete evidence makes it relevant.")
+        return None
 
     async def relay(self):
         """Deliver what is waiting for the worker: Aethyros notes, a new directive, the user's messages."""
@@ -1298,7 +1306,9 @@ class Runtime:
             prompt = (json.dumps(body, ensure_ascii=False, default=str)
                       + "\n\nWhen you are done, reply with only a JSON object matching this schema:\n" + schema_hint(shape))
             self.brain_live[session] = (cid, lens, streamed)
-            await self.sessions.prompt(session, prompt, agent=BRAIN_AGENT, model=self.x_model, system=LENSES[lens][0],
+            scope = self.project_scope()
+            system = LENSES[lens][0] + ("\n\n" + scope if scope else "")
+            await self.sessions.prompt(session, prompt, agent=BRAIN_AGENT, model=self.x_model, system=system,
                                        variant=self.task.brain_variant)
             began, wrapping, base = time.monotonic(), None, 0
             while True:
@@ -1315,7 +1325,7 @@ class Runtime:
                     self.note("duo.x.timeboxed", {"consult": cid, "lens": lens, "priority": level, "seconds": int(spent), "tools": tools})
                     await self.sessions.abort(session)
                     await self.sessions.prompt(session, WRAP_UP_TEXT, agent=BRAIN_AGENT, model=self.x_model,
-                                               system=LENSES[lens][0], variant=self.task.brain_variant)
+                                               system=system, variant=self.task.brain_variant)
                 elif wrapping is not None and time.monotonic() - wrapping > WRAP_UP:
                     raise Timeboxed()
                 if time.monotonic() > self.deadline - 10 and lens not in ("causal", "pattern", "learn"):

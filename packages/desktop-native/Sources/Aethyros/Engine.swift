@@ -8,7 +8,11 @@ import Foundation
 /// data folder and login.
 struct EngineError: LocalizedError {
     let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    let statusCode: Int?
+    init(_ message: String, statusCode: Int? = nil) {
+        errorDescription = message
+        self.statusCode = statusCode
+    }
 }
 
 struct EngineConnection: Sendable {

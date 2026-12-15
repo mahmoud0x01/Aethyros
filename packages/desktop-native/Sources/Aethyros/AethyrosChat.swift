@@ -228,9 +228,20 @@ extension AethyrosModel {
         let project = currentProject
         // A running turn: the message joins it instead of starting a new turn.
         if let live = liveDuo {
-            let delivered = await say(store, live, message, to: supervisor ? "aethyros" : options.strategy == .direct ? "worker" : options.address, files: files)
-            if delivered && !files.isEmpty { attachments = [] }
-            return delivered
+            do {
+                try await say(store, live, message, to: supervisor ? "aethyros" : options.strategy == .direct ? "worker" : options.address, files: files)
+                if !files.isEmpty { attachments = [] }
+                return true
+            } catch let failure as EngineError where failure.statusCode == 409 {
+                await refreshTurns(store)
+                guard turns[live]?.terminal == true, activeChatID == startingChatID, liveDuo == nil else {
+                    error = failure.localizedDescription
+                    return false
+                }
+            } catch {
+                self.error = error.localizedDescription
+                return false
+            }
         }
         let direct = !supervisor && options.strategy == .direct
         // An Aethyros message goes to Aethyros itself when the composer says so, or when it starts with @aethyros.

@@ -215,6 +215,7 @@ async function send(supervisor = false) {
   if (!message && files.length) message = files.length === 1 ? "Take a look at the attached file." : "Take a look at the attached files.";
   if (!message || S.sending || S.sendingSupervisor) return;
   const direct = !supervisor && pref("strategy", "aethyros") === "direct";
+  const startingChat = S.active, project = currentProject();
   const running = liveTurn();
   if (running) {
     const mention = message.toLowerCase().startsWith("@aethyros");
@@ -228,9 +229,17 @@ async function send(supervisor = false) {
       input.value = ""; autosize();
       if (body.attachments) S.attachments = [];
       await refreshTurn(running.id); render();
-    } catch (error) { toast(`The message did not reach the task: ${error.message}`, true); }
+      return;
+    } catch (error) {
+      if (error.status === 409) {
+        try { turnState(running.id).status = (await api(`v1/tasks/${running.id}`)).status; } catch { /* Leave the message in the composer. */ }
+      }
+      if (error.status !== 409 || !TERMINAL.has(turnState(running.id).status) || S.active !== startingChat || liveTurn()) {
+        toast(`The message did not reach the task: ${error.message}`, true);
+        return;
+      }
+    }
     finally { S.sendingSupervisor = false; renderPanel(); }
-    return;
   }
   const model = pref("model", null);
   if (!model) { toast("Choose a model first, at the top of the window.", true); return; }
@@ -238,7 +247,6 @@ async function send(supervisor = false) {
   const address = !direct && (mention || supervisor) ? "aethyros" : "worker";
   const objective = mention ? message.slice(9).trim() : message;
   let chat = activeChat();
-  const startingChat = S.active, project = currentProject();
   const body = { objective, strategy: "duo", sources: [], model: { providerID: model.providerID, modelID: model.modelID },
                  max_dispatches: 16, duration_seconds: 1800,
                  permission_mode: pref("permissionMode", "ask"), compact_at: pref("compactAt", 0.8) };
@@ -462,7 +470,7 @@ function itemHTML(item, turn, ref) {
         item.files && item.files.length ? `<div class="sent-files">${item.files.map((a) => `<span class="file-chip">📄 <span>${esc(a)}</span></span>`).join("")}</div>` : ""}`;
     case "thought": { const t = live.thoughts[item.pid]; return t ? thoughtHTML(t, `${ref.id}:${item.pid}`) : ""; }
     case "draft": return `<div class="reply draft">${markdown(live.drafts[item.pid] || "")}</div>`;
-    case "tools": return `<div class="tools">${item.pids.map((p) => live.tools[p] && toolHTML(live.tools[p], ref.id)).join("")}</div>`;
+    case "tools": return `<div class="tools">${item.pids.filter((p) => live.tools[p] && (!live.delegates[p] || live.tools[p].permission)).map((p) => toolHTML(live.tools[p], ref.id)).join("")}</div>`;
     case "worker": return `<div class="reply">${markdown(item.text)}</div>`;
     case "step": {
       const st = item.step, directive = st.action === "instruct" || st.action === "pause";

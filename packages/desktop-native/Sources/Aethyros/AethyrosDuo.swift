@@ -213,21 +213,15 @@ extension AethyrosModel {
     }
 
     /// A message into a running duo task: to the worker, or to Aethyros (the composer's addressee, or @aethyros).
-    func say(_ store: SessionStore, _ id: String, _ text: String, to address: String = "worker", files: [String] = []) async -> Bool {
+    func say(_ store: SessionStore, _ id: String, _ text: String, to address: String = "worker", files: [String] = []) async throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let mention = trimmed.lowercased().hasPrefix("@aethyros")
         let aethyros = mention || address == "aethyros"
         var body: [String: Any] = ["text": mention ? String(trimmed.dropFirst("@aethyros".count)).trimmingCharacters(in: .whitespaces) : trimmed,
                                    "to": aethyros ? "aethyros" : "worker"]
         if !files.isEmpty && !aethyros { body["attachments"] = files }
-        do {
-            _ = try await raw(store, "v1/tasks/\(id)/messages", method: "POST", body: JSONSerialization.data(withJSONObject: body))
-            await refreshStream(store, id)
-            return true
-        } catch {
-            self.error = "The message did not reach the task: " + error.localizedDescription
-            return false
-        }
+        _ = try await raw(store, "v1/tasks/\(id)/messages", method: "POST", body: JSONSerialization.data(withJSONObject: body))
+        await refreshStream(store, id)
     }
 
     /// Pause, resume as instructed, overrule, edit the instruction, answer Aethyros's question, or stop.
