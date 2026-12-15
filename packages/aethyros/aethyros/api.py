@@ -834,7 +834,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         return control
 
     @api.post("/v1/tasks/{id}/messages", status_code=202)
-    def message(id:str, body:DuoMessage, principal:str=Depends(authenticate)):
+    async def message(id:str, body:DuoMessage, principal:str=Depends(authenticate)):
         control = live(id, principal)
         if body.to == "aethyros" and (control.aethyros_hook is None or control.demoted):
             raise HTTPException(409, "Aethyros can answer in the sidebar after this turn ends.")
@@ -842,7 +842,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         return {"delivered": body.to}
 
     @api.post("/v1/tasks/{id}/control", status_code=202)
-    def steer(id:str, body:DuoControl, principal:str=Depends(authenticate)):
+    async def steer(id:str, body:DuoControl, principal:str=Depends(authenticate)):
         control = live(id, principal)
         if body.action == "pause":
             control.pause(body.text or "Paused by the user", "user", instruction=None)
@@ -870,7 +870,7 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
         return {"action": body.action}
 
     @api.post("/v1/duo/help", status_code=202)
-    def worker_help(body: HelpIn, principal: str = Depends(authenticate)):
+    async def worker_help(body: HelpIn, principal: str = Depends(authenticate)):
         """aethyros_ask: the worker of a running Aethyros turn asks Aethyros for help. The tool does not know its task, so the
         task is the one named, else the only running Aethyros turn of this principal."""
         candidates = [body.task] if body.task else list(REGISTRY)

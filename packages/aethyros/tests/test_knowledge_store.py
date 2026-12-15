@@ -2,6 +2,7 @@
 scoping to the principal, deletion, and learning events appended after a task ended.
 
 Needs AETHYROS_TEST_KNOWLEDGE_DSN: an empty database it may migrate (the full suite's private PostgreSQL works)."""
+import asyncio
 import os
 from uuid import uuid4
 
@@ -137,11 +138,17 @@ def test_help_reaches_the_only_running_aethyros_turn_of_the_principal(store, api
                    (tid, tid))
     asked = []
     control = REGISTRY[tid] = Control(lambda k, d: None)
-    control.help_hook = lambda q, t: asked.append((q, t))
+    def help_hook(question, tried):
+        asyncio.get_running_loop()
+        asked.append((question, tried))
+    control.help_hook = help_hook
+    control.aethyros_hook = lambda text: help_hook(text, "")
     try:
         assert api.post("/v1/duo/help", json={"question": "how?"}, headers=headers("s")).status_code == 409
         reply = api.post("/v1/duo/help", json={"question": "how do I decrypt it?", "tried": "brute force"}, headers=headers())
         assert reply.status_code == 202 and reply.json() == {"task": tid} and asked == [("how do I decrypt it?", "brute force")]
+        sidebar = api.post(f"/v1/tasks/{tid}/messages", json={"text": "How is the task going?", "to": "aethyros"}, headers=headers())
+        assert sidebar.status_code == 202 and asked[-1] == ("How is the task going?", "")
     finally:
         REGISTRY.pop(tid, None)
         with store.connect() as db:
