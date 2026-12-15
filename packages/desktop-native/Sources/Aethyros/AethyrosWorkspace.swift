@@ -13,6 +13,7 @@ struct AethyrosWorkspace: View {
     @State private var options = ChatOptions()
     @State private var inspector = InspectorTab.chat
     @State private var inspectorShown = true
+    @State private var activityOpened = false
     /// The Activity tab's own scroll and filter state survives switching tabs; it lives in the feed view, not here.
     @State private var activityAsk = ""
     @State private var supervisorDraft = ""
@@ -20,8 +21,8 @@ struct AethyrosWorkspace: View {
     @State private var focusedDelegate: (task: String, delegate: String)?
     @State private var followOutput = true
     @State private var userScrolling = false
-    @State private var composerCollapsed = false
-    @State private var composerActivity = 0
+    @State private var historyAnchor: String?
+    @State private var composerHeight: CGFloat = 142
     @State private var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "aethyros.collapsedProjects") ?? [])
     @State private var picking = false
     @State private var statusShown = false
@@ -41,18 +42,10 @@ struct AethyrosWorkspace: View {
     private var p: AethyrosPalette { AethyrosPalette(dark: dark, accent: accent) }
     private let sideWidth: CGFloat = 250
     private let inspectorWidth: CGFloat = 340
-    private var workerOutput: String? {
-        guard let id = model.liveDuo, model.activeChat?.shown.last?.address != "aethyros" else { return nil }
-        return id
-    }
-    private var outputRevision: String {
-        guard let ref = model.activeChat?.shown.last else { return "" }
-        return "\(ref.id)|\(model.duoLive[ref.id]?.seq ?? 0)|\(model.turns[ref.id]?.status ?? "")"
-    }
-    /// The open chat's last turn, when the worker delegated any of it to subagents: what the dock under the composer
-    /// shows. Read from the turn's own trace, so it survives reopening the chat while the work runs.
+    /// Keep the latest delegated work available after the worker finishes, including its session logs.
     private var liveDelegates: (task: String, delegates: [DuoLive.Delegate])? {
-        guard let id = workerOutput, let live = model.duoLive[id], !live.delegates.isEmpty else { return nil }
+        guard let id = model.activeChat?.shown.last(where: { $0.address != "aethyros" })?.id,
+              let live = model.duoLive[id], !live.delegates.isEmpty else { return nil }
         return (id, live.delegates)
     }
 
@@ -76,50 +69,33 @@ struct AethyrosWorkspace: View {
                         if let focus = focusedDelegate, let delegate = model.duoLive[focus.task]?.delegates.first(where: { $0.id == focus.delegate }) {
                             AethyrosDelegateFocus(task: focus.task, delegate: delegate, store: store, palette: p) {
                                 withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = nil }
-                            }
+                            }.padding(.bottom, composerHeight)
                         } else { conversation }
                     }.frame(maxWidth: .infinity)
                     if showInspector { inspectorPanel.frame(width: inspectorWidth).transition(.move(edge: .trailing).combined(with: .opacity)) }
                 }
                 .padding(.top, 40)
                 if !docked && inspectorShown && model.activeChat != nil && focusedDelegate == nil {
-                    inspectorPanel.frame(width: inspectorWidth).padding(.top, 40)
+                    inspectorPanel.frame(width: inspectorWidth).padding(.top, 40).padding(.bottom, composerHeight)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                         .shadow(color: .black.opacity(0.2), radius: 30, x: -8).transition(.move(edge: .trailing))
                 }
-                // The composer: centred on the window when the side panels leave room, otherwise on the chat column.
-                if focusedDelegate == nil {
-                    if composerCollapsed {
-                        Button {
-                            composerActivity += 1
-                            composerCollapsed = false
-                            dockFocus += 1
-                        } label: {
-                            AethyrosMark(size: 24, ink: p.signal).frame(width: 50, height: 50)
-                                .background(Circle().fill(p.card)).overlay(Circle().strokeBorder(p.signal.opacity(0.45)))
-                        }.buttonStyle(.plain).help("Open composer").accessibilityLabel("Open composer")
-                            .matchedGeometryEffect(id: "composer", in: glass)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.trailing, (showInspector ? inspectorWidth : 0) + 32).padding(.bottom, 20)
-                    } else {
-                        VStack(spacing: 8) {
-                            AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
-                                         focus: dockFocus)
-                                .matchedGeometryEffect(id: "composer", in: glass)
-                            if let live = liveDelegates {
-                                AethyrosSubagentDock(delegates: live.delegates, palette: p, reduced: reduced) { id, session in
-                                    withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (live.task, id) }
-                                    _ = session
-                                }
-                                .frame(width: dockWidth)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                            }
+                // The worker composer stays reachable while either transcript is open.
+                VStack(spacing: 8) {
+                    AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
+                                 focus: dockFocus)
+                    if focusedDelegate == nil, let live = liveDelegates {
+                        AethyrosSubagentDock(delegates: live.delegates, palette: p, reduced: reduced) { id in
+                            withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (live.task, id) }
                         }
-                        .padding(.bottom, 18)
-                        .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
-                        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: liveDelegates?.delegates.count)
+                        .frame(width: dockWidth)
+                        .transition(.aethyrosRow(reduced: reduced))
                     }
                 }
+                .padding(.bottom, 18)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+                .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
+                .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: liveDelegates?.delegates.count)
                 header(width: w).frame(maxHeight: .infinity, alignment: .top)
             }
             .animation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced), value: showInspector)
@@ -128,17 +104,6 @@ struct AethyrosWorkspace: View {
         .tint(p.gold)
         .ignoresSafeArea(.container, edges: .top)
         .task(id: store.connected) { await poll() }
-        .task(id: "\(workerOutput ?? "")|\(composerActivity)") {
-            guard let id = workerOutput else { composerCollapsed = false; return }
-            try? await Task.sleep(for: .seconds(60))
-            guard !Task.isCancelled, workerOutput == id else { return }
-            composerCollapsed = true
-        }
-        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: composerCollapsed)
-        .onChange(of: text) { _, _ in composerActivity += 1 }
-        .onChange(of: dockFocus) { _, _ in composerCollapsed = false; composerActivity += 1 }
-        .onChange(of: model.attachments) { _, _ in composerCollapsed = false; composerActivity += 1 }
-        .onChange(of: model.selectedID) { _, _ in Task { await model.refreshSelected(store) } }
         .onChange(of: model.activeChatID) { _, _ in
             // A chat keeps the mode it was last used in.
             if let last = model.activeChat?.shown.last(where: { $0.address != "aethyros" }) {
@@ -147,8 +112,6 @@ struct AethyrosWorkspace: View {
             supervisorDraft = ""
             focusedDelegate = nil
             followOutput = true
-            composerCollapsed = false
-            composerActivity += 1
         }
         .onChange(of: verbosity) { _, _ in Task { await model.refreshTurns(store) } }
         .onReceive(NotificationCenter.default.publisher(for: .aethyrosNewChat)) { _ in model.newChat() }
@@ -160,15 +123,15 @@ struct AethyrosWorkspace: View {
         await model.refreshTurns(store)
         var tick = 0
         while !Task.isCancelled {
-            let live = model.activeChat?.turns.contains {
-                model.turns[$0.id].map { !$0.terminal } ?? true || model.duoLive[$0.id]?.learningActive == true } ?? false
-            await model.refreshSelected(store)
-            if live || !model.available { await model.refreshTurns(store) }
+            let pending = model.visibleTurns.contains {
+                (model.turns[$0.id].map { !$0.terminal } ?? true) || model.duoLive[$0.id]?.learningActive == true
+            }
+            if pending || !model.available { await model.refreshTurns(store) }
             // While a turn runs its thinking and reply stream in: read the trace often.
-            try? await Task.sleep(for: live ? .milliseconds(400) : .seconds(3))
+            try? await Task.sleep(for: pending ? .milliseconds(400) : .seconds(3))
             tick += 1
             // The status indicator: every 3 s at rest, every 4 s while a turn runs.
-            if !live || tick % 10 == 0 || !model.available { await model.refreshSystem(store) }
+            if !pending || tick % 10 == 0 || !model.available { await model.refreshSystem(store) }
         }
     }
 
@@ -413,15 +376,28 @@ struct AethyrosWorkspace: View {
     private var conversation: some View {
         ScrollViewReader { reader in
             ScrollView {
-                // Eager, not lazy. A chat holds tens of turns, each of very different height (long replies, tool cards,
-                // thinking that folds). A LazyVStack builds the turns above the viewport only when scrolling up reaches
-                // them, measures them against its estimate, and moves the content to compensate; with rows that settle
-                // their height after appearing (animated growth, state restored on re-creation) that correction fed back
-                // into itself and the main thread spun in layout until macOS reported the app as hung. Laid out once,
-                // scrolling is only a translation.
+                // Lay out a small window eagerly. This keeps variable-height tool cards stable during scrolling.
                 VStack(alignment: .leading, spacing: 22) {
                     if let chat = model.activeChat {
-                        ForEach(Array(chat.shown.enumerated()), id: \.element.id) { index, ref in
+                        if model.historyStart > 0 {
+                            Button {
+                                let anchor = model.visibleTurns.first { $0.address != "aethyros" || model.duoLive[$0.id]?.hasWorkerActivity == true }?.id
+                                Task {
+                                    followOutput = false
+                                    historyAnchor = anchor
+                                    if !(await model.loadEarlierTurns(store)) { historyAnchor = nil }
+                                }
+                            } label: {
+                                HStack(spacing: 7) {
+                                    if model.loadingOlderTurns { ProgressView().controlSize(.small) }
+                                    Text(model.loadingOlderTurns ? "Loading earlier messages…" : "Load earlier messages")
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!store.connected || model.loadingOlderTurns)
+                            .frame(maxWidth: .infinity)
+                        }
+                        ForEach(Array(zip(model.visibleTurns.indices, model.visibleTurns)), id: \.1.id) { index, ref in
                             if ref.address != "aethyros" || model.duoLive[ref.id]?.hasWorkerActivity == true {
                                 turnView(ref, index: index).id(ref.id)
                                 .onScrollVisibilityChange(threshold: 0.01) { shown in
@@ -437,7 +413,7 @@ struct AethyrosWorkspace: View {
                     } else {
                         emptyState
                     }
-                    Color.clear.frame(height: composerCollapsed ? 80 : 190).id("bottom")
+                    Color.clear.frame(height: max(80, composerHeight + 20)).id("bottom")
                 }
                 .frame(maxWidth: 780)
                 .padding(.horizontal, 28).padding(.top, 34)
@@ -447,41 +423,50 @@ struct AethyrosWorkspace: View {
                 .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: model.activeChat?.rewind)
             }
             .scrollIndicators(.never)
-            .onScrollPhaseChange { _, phase in
-                userScrolling = phase == .interacting || phase == .decelerating
-                // Leaving the bottom is the user taking over: stop following until the chat is back at the end.
-                if userScrolling { followOutput = false }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollPhaseChange { _, phase, context in
+                if phase == .tracking || phase == .interacting || phase == .decelerating {
+                    userScrolling = true
+                    followOutput = false
+                } else if phase == .idle, userScrolling {
+                    userScrolling = false
+                    followOutput = context.geometry.contentSize.height - context.geometry.visibleRect.maxY <= 56
+                }
             }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height - geometry.visibleRect.maxY <= 56
-            } action: { _, nearBottom in
-                // Only a real return to the end resumes following, so streaming output never yanks a reader back.
-                if nearBottom { followOutput = true }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if followOutput && !userScrolling { reader.scrollTo("bottom", anchor: .bottom) }
             }
             .overlay(alignment: .trailing) {
-                if let chat = model.activeChat, chat.shown.filter({ $0.address != "aethyros" }).count > 1 {
-                    ChatRail(turns: chat.shown.filter { $0.address != "aethyros" }, visible: inView, palette: p, reduced: reduced) { id in
+                let visible = model.visibleTurns.filter { $0.address != "aethyros" }
+                if visible.count > 1 {
+                    ChatRail(turns: visible, visible: inView, palette: p, reduced: reduced) { id in
                         followOutput = false
                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { reader.scrollTo(id, anchor: .top) }
                     }
-                    .padding(.trailing, 12).padding(.top, 24).padding(.bottom, 170)
+                    .padding(.trailing, 12).padding(.top, 24).padding(.bottom, composerHeight)
                     .transition(.opacity)
                 }
             }
-            .onChange(of: model.activeChat?.shown.count) { _, _ in
-                if followOutput { withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: model.activeChatID) { _, _ in
+                historyAnchor = nil
+                inView = []
+                userScrolling = false
+                followOutput = true
+                reader.scrollTo("bottom", anchor: .bottom)
             }
-            .onChange(of: model.activeChatID) { _, _ in inView = []; followOutput = true; reader.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: outputRevision) { _, _ in
-                if followOutput && !userScrolling { reader.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: model.historyStart) { _, _ in
+                if let historyAnchor {
+                    reader.scrollTo(historyAnchor, anchor: .top)
+                    self.historyAnchor = nil
+                }
             }
             .overlay(alignment: .bottomTrailing) {
-                if !followOutput && workerOutput != nil {
+                if !followOutput && model.activeChat != nil {
                     Button {
                         followOutput = true
                         reader.scrollTo("bottom", anchor: .bottom)
                     } label: { Label("Latest", systemImage: "arrow.down").font(AethyrosFont.font(12, .medium)) }
-                    .buttonStyle(.bordered).padding(.trailing, 22).padding(.bottom, composerCollapsed ? 76 : 174)
+                    .buttonStyle(.bordered).padding(.trailing, 22).padding(.bottom, composerHeight + 8)
                 }
             }
         }
@@ -544,8 +529,7 @@ struct AethyrosWorkspace: View {
                 if let turn { statusChip(turn) }
             }
             if let answer = turn?.answer {
-                Text(DuoSession.markdown(answer)).font(AethyrosFont.font(15)).lineSpacing(4).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                AethyrosReplyContent(source: answer, palette: p)
             } else if let turn, turn.terminal {
                 Text(failureLine(turn)).font(AethyrosFont.font(14)).foregroundStyle(p.muted)
             }
@@ -566,7 +550,6 @@ struct AethyrosWorkspace: View {
         let direct = ref.direct == true || live.direct
         let selected = model.selectedID == id
         let level = verbosity
-        let growth = "\(turn?.status ?? "")|\(live.seq)|\(level.rawValue)"
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if ref.address == "aethyros" {
@@ -619,8 +602,7 @@ struct AethyrosWorkspace: View {
             if let turn, turn.terminal {
                 // A turn that ended on a failure shows the failure card, not the stand-in answer.
                 if let answer = turn.answer, !live.hasReply, live.failures.isEmpty || !answer.hasPrefix("The worker stopped before") {
-                    Text(DuoSession.markdown(answer)).font(AethyrosFont.font(15)).lineSpacing(4).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true).transition(.aethyrosRow(reduced: reduced))
+                    AethyrosReplyContent(source: answer, palette: p)
                 } else if turn.answer == nil, turn.status == "FAILED", live.failures.isEmpty {
                     // A failure the trace did not classify (the run itself broke): the same card, from the task's status.
                     FailureCard(failure: DuoLive.Failure(kind: "unknown", title: "This run failed",
@@ -646,7 +628,7 @@ struct AethyrosWorkspace: View {
             Capsule().fill(selected ? p.gold.opacity(0.75) : p.hairline).frame(width: 2)
         }
         .animation(AethyrosMotion.hover, value: selected)
-        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: growth)
+        .animation(running ? AethyrosMotion.or(AethyrosMotion.open, reduced: reduced) : nil, value: live.seq)
     }
 
     private func failureLine(_ turn: TurnSummary) -> String {
@@ -681,7 +663,10 @@ struct AethyrosWorkspace: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
                 ForEach(InspectorTab.allCases, id: \.self) { tab in
-                    Button { withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { inspector = tab } } label: {
+                    Button {
+                        if tab == .activity { activityOpened = true }
+                        withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { inspector = tab }
+                    } label: {
                         Text(tab.rawValue).font(AethyrosFont.font(13, .medium)).frame(maxWidth: .infinity).frame(height: 30)
                             .foregroundStyle(inspector == tab ? p.goldInk : p.muted)
                             .background {
@@ -691,13 +676,18 @@ struct AethyrosWorkspace: View {
                 }
             }
             .padding(4).background(Capsule().fill(p.chip.opacity(0.7)))
-            switch inspector {
-            case .memory:
-                ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
-            case .activity:
-                activityTab
-            case .chat:
+            ZStack {
+                if activityOpened {
+                    activityTab
+                        .opacity(inspector == .activity ? 1 : 0)
+                        .allowsHitTesting(inspector == .activity).accessibilityHidden(inspector != .activity)
+                }
                 supervisorChat
+                    .opacity(inspector == .chat ? 1 : 0)
+                    .allowsHitTesting(inspector == .chat).accessibilityHidden(inspector != .chat)
+                if inspector == .memory {
+                    ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
+                }
             }
         }
         .padding(14)
@@ -730,7 +720,7 @@ struct AethyrosWorkspace: View {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask about the activity", text: $activityAsk, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...4).font(AethyrosFont.font(13))
-                Button { let draft = activityAsk; Task { await sendSupervisorText(draft); if activityAsk == draft { activityAsk = "" } } } label: {
+                Button { let draft = activityAsk; Task { if await sendSupervisorText(draft), activityAsk == draft { activityAsk = "" } } } label: {
                     Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
                         .frame(width: 26, height: 26).background(Circle().fill(p.gold)).foregroundStyle(p.goldInk)
                 }
@@ -762,8 +752,11 @@ struct AethyrosWorkspace: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(message.fromUser ? "You" : "Aethyros")
                                     .font(AethyrosFont.font(11.5, .semibold)).foregroundStyle(message.fromUser ? p.muted : p.signal)
-                                Text(DuoSession.markdown(message.text)).font(AethyrosFont.font(13))
-                                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                if message.fromUser {
+                                    Text(message.text).font(AethyrosFont.font(13)).textSelection(.enabled)
+                                } else {
+                                    AethyrosReplyContent(source: message.text, palette: p, size: 13)
+                                }
                             }
                             .padding(9).frame(maxWidth: .infinity, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: 10).fill(message.fromUser ? p.chip.opacity(0.65) : p.card))

@@ -18,6 +18,12 @@ def test_engine_config_has_aethyros_agents_no_free_tier_and_its_mcp_server(tmp_p
     assert config["agent"][H.DIRECT]["permission"]["aethyros_skills_add_skill"] == "ask"
     assert config["agent"][H.WORKER]["permission"]["task"]["aethyros-researcher"] == "allow"
     assert config["agent"]["aethyros-researcher"]["permission"]["edit"] == "deny"
+    for name in (H.WORKER, H.DIRECT):
+        assert config["agent"][name]["permission"]["task"]["aethyros-evaluator"] == "allow"
+    evaluator = config["agent"]["aethyros-evaluator"]
+    assert evaluator["mode"] == "subagent"
+    assert all(evaluator["permission"][tool] == "deny"
+               for tool in ("edit", "bash", "task", "aethyros_skills_add_skill", "aethyros_add_skill"))
     assert config["mcp"]["aethyros_skills"]["command"][-1] == "--skills"
     assert config["agent"][H.BRAIN]["prompt"].startswith("You are Aethyros")
     assert config["mcp"]["aethyros"]["command"][-1] == "/res/aethyros/mcp_server.py"

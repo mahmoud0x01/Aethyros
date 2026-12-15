@@ -15,8 +15,10 @@ struct DuoLive: Equatable {
         let status: String
         /// When the worker handed the task over (duo.delegate carries the engine's start), for the dock's duration.
         var started: Date?
+        var ended: Date?
     }
     var delegates: [Delegate] = []
+    var stopReason: String?
     struct Thought: Equatable {
         var text = ""
         var done = false
@@ -251,6 +253,7 @@ struct DuoLive: Equatable {
         // Traces from before the rename name the brain "cortex".
         func s(_ key: String) -> String { let v = d[key]?.string ?? ""; return v == "cortex" ? "aethyros" : v }
         switch kind {
+        case "FAILED", "BUDGET_EXCEEDED": stopReason = d["reason"]?.string ?? d["error_type"]?.string
         case "duo.session":
             if s("role") == "worker" {
                 session = s("session"); direct = d["direct"]?.bool ?? false
@@ -292,11 +295,16 @@ struct DuoLive: Equatable {
         case "duo.delegate":
             var delegate = Delegate(id: s("id"), session: s("session"), role: s("role"), title: s("title"), prompt: s("prompt"), status: s("status"))
             // The engine's own start (epoch ms), else when this trace first saw the delegation.
-            delegate.started = d["started"]?.number.map { Date(timeIntervalSince1970: $0 / 1000) } ?? at
+            delegate.started = d["started"]?.number.map { Date(timeIntervalSince1970: $0 / 1000) }
+            if ["completed", "error"].contains(delegate.status) { delegate.ended = at }
             if let index = delegates.firstIndex(where: { $0.id == delegate.id }) {
-                if delegate.started == nil { delegate.started = delegates[index].started }
+                delegate.started = delegate.started ?? delegates[index].started ?? at
+                delegate.ended = delegates[index].ended ?? delegate.ended
                 delegates[index] = delegate
-            } else { delegates.append(delegate) }
+            } else {
+                delegate.started = delegate.started ?? at
+                delegates.append(delegate)
+            }
         case "duo.y.tool":
             // The plan and questions have their own cards; their tool calls add nothing in the chat.
             if ["todowrite", "todoread", "question"].contains(s("tool").lowercased()) { return }
@@ -622,9 +630,17 @@ struct DuoSession: View {
         return permissions.filter { !carded.contains($0.ref ?? "") }
     }
 
+    @State private var activityLimit = 36
+
     var body: some View {
+        let items = shown
+        let hidden = running ? 0 : max(0, items.count - activityLimit)
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(shown) { item in
+            if hidden > 0 {
+                Button("Show earlier activity") { activityLimit += 36 }
+                    .buttonStyle(.bordered).font(AethyrosFont.font(12))
+            }
+            ForEach(items.dropFirst(hidden)) { item in
                 row(item).transition(item.isAethyros ? .aethyrosArrive(reduced: reduced) : .aethyrosRow(reduced: reduced))
             }
             if running && !live.busy && pause == nil && live.openAsks.isEmpty && permissions.isEmpty && !waitingRetry {
@@ -676,8 +692,7 @@ struct DuoSession: View {
                 steer("permission:\(reply)", request)
             }
         case .worker(_, let text):
-            Text(Self.markdown(text)).font(AethyrosFont.font(15)).lineSpacing(4).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            AethyrosReplyContent(source: text, palette: p)
         case .aethyros(_, let step):
             AethyrosInterjection(step: step, memories: step.memories.compactMap { live.memories[$0] }, palette: p, reduced: reduced)
         case .recall(let n):

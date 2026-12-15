@@ -13,7 +13,7 @@ struct AethyrosDelegateCard: View {
             HStack(spacing: 10) {
                 ZStack {
                     Circle().fill(palette.gold.opacity(0.10)).frame(width: 32, height: 32)
-                    Image(systemName: delegate.role == "researcher" ? "magnifyingglass" : "hammer")
+                    Image(systemName: AethyrosSubagentDock.symbol(delegate.role))
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(palette.signal)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -115,7 +115,7 @@ struct AethyrosDelegateFocus: View {
     private func block(_ label: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.signal)
-            Text(DuoSession.markdown(text)).font(.system(size: 14)).textSelection(.enabled)
+            AethyrosReplyContent(source: text, palette: palette, size: 14)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -130,8 +130,7 @@ struct AethyrosSubagentDock: View {
     let delegates: [DuoLive.Delegate]
     let palette: AethyrosPalette
     let reduced: Bool
-    /// The turn the delegates belong to, and a way into one's full session.
-    let open: (String, String) -> Void
+    let open: (String) -> Void
     @State private var expanded = true
     private var p: AethyrosPalette { palette }
     private var running: Int { delegates.filter { $0.status == "running" }.count }
@@ -185,17 +184,19 @@ struct AethyrosSubagentDock: View {
     private func cell(_ delegate: DuoLive.Delegate) -> some View {
         let live = delegate.status == "running"
         let tint: Color = delegate.status == "error" ? p.alert : live ? p.gold : p.muted
-        return Button { open(delegate.id, delegate.session) } label: {
+        return Button { open(delegate.id) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Image(systemName: Self.symbol(delegate.role)).font(.system(size: 10, weight: .medium)).foregroundStyle(p.signal)
                     Text(delegate.role.replacingOccurrences(of: "-", with: " ").capitalized)
                         .font(AethyrosFont.font(11.5, .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
-                    if let started = delegate.started, live {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(DuoLive.Thought.span(max(0, Int(context.date.timeIntervalSince(started)))))
-                                .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(p.faint).monospacedDigit()
+                    if let started = delegate.started {
+                        TimelineView(.animation(minimumInterval: 1, paused: !live)) { context in
+                            if let end = delegate.ended ?? (live ? context.date : nil) {
+                                Text(DuoLive.Thought.span(max(0, Int(end.timeIntervalSince(started)))))
+                                    .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(p.faint).monospacedDigit()
+                            }
                         }
                     }
                 }

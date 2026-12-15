@@ -39,7 +39,7 @@ const S = {
   prefs: {}, chats: [], active: null, turns: {}, providers: [], connected: [], models: [], health: null, info: null,
   attachments: [], panelTab: "chat", activityFilter: null, activityOpen: new Set(), open: new Set(), closed: new Set(), askState: {}, memory: null, sending: false,
   draftProject: null, projectFolder: null, sendingSupervisor: false,
-  following: true, delegateFocus: null, composerTurn: null,
+  following: true, delegateFocus: null,
 };
 
 const pref = (key, fallback) => (S.prefs[key] === undefined ? fallback : S.prefs[key]);
@@ -61,6 +61,7 @@ const currentProject = () => activeChat() ? activeChat().project || null : S.dra
 const knownProjects = () => [...new Set([...pref("projects", []), ...S.chats.map((chat) => chat.project).filter(Boolean)])].sort();
 const projectName = (path) => path ? path.split("/").at(-1) : "No project";
 const lastTurn = (chat = activeChat()) => (chat && chat.turns.length ? chat.turns[chat.turns.length - 1] : null);
+const lastWorkerTurn = () => activeChat()?.turns.findLast((turn) => turn.address !== "aethyros");
 const turnState = (id) => (S.turns[id] ||= { id, cursor: 0, live: new Live(), status: "", loaded: false });
 const liveTurn = () => { const t = lastTurn(); return t && !TERMINAL.has(turnState(t.id).status) && turnState(t.id).status ? t : null; };
 const modelKey = (m) => (m ? `${m.providerID}|${m.modelID}` : "");
@@ -538,6 +539,7 @@ function renderThread() {
   if (thread.dataset.mode !== chat.id) { thread.dataset.mode = chat.id; thread.innerHTML = '<div class="thread-inner"></div>'; S.following = true; }
   const inner = thread.firstElementChild;
   const seen = new Set();
+  const docked = lastWorkerTurn()?.id;
   for (const ref of chat.turns) {
     const turn = turnState(ref.id);
     const workerItems = turn.live.items.filter((item) => item.type !== "xreply" && !(item.type === "you" && item.aethyros));
@@ -548,7 +550,9 @@ function renderThread() {
     const parts = [];
     if (ref.address !== "aethyros") parts.push(["head", `<div class="you">${esc(ref.message)}</div>${
       ref.attachments ? `<div class="sent-files">${ref.attachments.map((a) => `<span class="file-chip">📄 <span>${esc(a)}</span></span>`).join("")}</div>` : ""}`]);
-    for (const child of Object.values(turn.live.delegates)) parts.push([`delegate-${child.id}`, delegateCard(ref.id, child)]);
+    if (ref.id !== docked) for (const child of Object.values(turn.live.delegates)) {
+      parts.push([`delegate-${child.id}`, delegateCard(ref.id, child)]);
+    }
     for (const item of workerItems) parts.push([item.id, itemHTML(item, turn, ref)]);
     parts.push(["tail", turnTail(turn, ref)]);
     patch(el, parts);
@@ -564,13 +568,32 @@ function followThread() {
   $("#follow-output").hidden = S.following || !liveTurn() || !!S.delegateFocus;
 }
 
+function renderSubagentDock() {
+  const turn = lastWorkerTurn(), dock = $("#subagent-dock"), cards = $("#subagent-cards");
+  const children = turn ? Object.values(turnState(turn.id).live.delegates) : [];
+  dock.hidden = !children.length || !!S.delegateFocus;
+  if (dock.hidden) return;
+  const running = children.filter((child) => child.status === "running").length;
+  $("#subagent-count").textContent = running ? `${running} running` : `${children.length} total`;
+  cards._parts ||= new Map();
+  patch(cards, children.map((child) => [`${turn.id}/${child.id}`, delegateCard(turn.id, child)]));
+  for (const timer of cards.querySelectorAll("[data-started]")) {
+    timer.textContent = clock((Date.now() - Number(timer.dataset.started)) / 1000);
+  }
+}
+
 function delegateCard(turn, child) {
   const running = child.status === "running";
-  const state = running ? "Working" : child.status === "error" ? "Failed" : "Finished";
-  return `<button class="delegate-card${running ? " running" : ""}" data-open-delegate="${esc(child.id)}" data-turn="${esc(turn)}">
-    <span class="delegate-mark"><svg viewBox="0 0 24 24" aria-hidden="true">${child.role === "researcher"
-      ? '<circle cx="10" cy="10" r="5"/><path d="m14 14 5 5"/>' : '<path d="m9 6 3-3 5 5-3 3m-2-2L4 17l3 3 8-8"/>'}</svg></span>
-    <span><b>${esc(child.title)}</b><small><span class="delegate-dot"></span>${esc(child.role)} · ${state}</small></span><span class="delegate-link" aria-hidden="true">↗</span></button>`;
+  const state = running ? "Working" : child.status === "error" ? "Failed" : child.status === "completed" ? "Finished" : "Waiting";
+  const icon = child.role === "researcher"
+    ? '<circle cx="10" cy="10" r="5"/><path d="m14 14 5 5"/>'
+    : child.role === "evaluator" ? '<circle cx="12" cy="12" r="8"/><path d="m8 12 3 3 5-6"/>'
+      : '<path d="m9 6 3-3 5 5-3 3m-2-2L4 17l3 3 8-8"/>';
+  const elapsed = child.started && child.ended ? clock((child.ended - child.started) / 1000) : "";
+  const time = running && child.started ? `<span data-started="${Number(child.started)}"></span>` : elapsed;
+  return `<button class="delegate-card${running ? " running" : ""}" data-open-delegate="${esc(child.id)}" data-turn="${esc(turn)}" title="${esc(child.title)}">
+    <span class="delegate-mark"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></span>
+    <span><b>${esc(child.title)}</b><small><span class="delegate-dot"></span>${esc(child.role)} · ${state}${time ? ` · ${time}` : ""}</small></span><span class="delegate-link">Logs ↗</span></button>`;
 }
 
 function setDelegateFocus(focus) {
@@ -578,8 +601,8 @@ function setDelegateFocus(focus) {
   S.delegateFocus = focus;
   $("#app").classList.toggle("delegate-focused", !!focus);
   $("#thread").hidden = !!focus;
-  $(".dock").hidden = !!focus;
   $("#delegate-focus").hidden = !focus;
+  renderSubagentDock();
   if (focus) {
     $("#delegate-history").innerHTML = '<p class="hint">Opening subagent session…</p>';
     $("#delegate-history")._html = null;
@@ -642,21 +665,6 @@ function renderDelegateDeltas(focus) {
   if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
 }
 
-let idleComposerTimer;
-function setComposerCollapsed(collapsed) {
-  const dock = $(".dock"), handle = $("#open-composer");
-  dock.classList.toggle("collapsed", collapsed);
-  $(".dock-content").inert = collapsed;
-  handle.inert = !collapsed;
-  followThread();
-}
-
-function touchComposer() {
-  clearTimeout(idleComposerTimer);
-  setComposerCollapsed(false);
-  if (S.composerTurn) idleComposerTimer = setTimeout(() => setComposerCollapsed(true), 60000);
-}
-
 // Keyed patching: a part is rebuilt only when its HTML changed (typing in a question card survives a poll).
 function patch(container, parts) {
   const map = container._parts;
@@ -678,24 +686,7 @@ function patch(container, parts) {
 
 // ---- rendering: panel ----------------------------------------------------------------------------------------------------
 
-const OUTCOME = { none: "nothing needed", note: "noted", instruct: "directive", pause: "paused", stop: "stopped", release: "released",
-                  block: "held back", ask_user: "asked you", invalid: "invalid", unavailable: "no reply", cancelled: "ended with the turn",
-                  timeboxed: "time's up", hold: "kept a hint", done: "done" };
-
-function consultHTML(c, running) {
-  const seconds = ((c.ended || new Date()) - c.started) / 1000;
-  const tag = c.priority === "high" ? '<span class="tag high">high priority</span>' : c.priority === "low" ? '<span class="tag">low priority</span>' : "";
-  const clockText = running ? `${clock(seconds)}${c.timeboxed ? " · wrapping up" : c.allowed ? ` / ${clock(c.allowed)}` : ""}` : OUTCOME[c.outcome] || c.outcome;
-  return `<div class="card consult${running ? " running" : " closed"}">
-    <div class="top"><b>${esc(lensName(c.lens))}</b>${c.background ? '<span class="tag">background</span>' : ""}${tag}<span class="clock${c.timeboxed && running ? " wrap" : ""}">${esc(clockText)}</span></div>
-    <div class="reason">${esc(c.reason)}</div>
-    ${running && c.thought ? `<div class="think">${esc(c.thought.slice(-600))}</div>` : ""}
-    ${running && c.tools.length ? `<div class="ctools">${c.tools.slice(-3).map((t) => `→ ${esc(t)}`).join("<br>")}</div>` : ""}
-    ${!running && c.finding ? `<div class="finding">${esc(c.finding)}</div>` : ""}</div>`;
-}
-
 function renderPanel() {
-  const body = $("#panel-body");
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.panelTab));
   const tab = S.panelTab;
   $("#panel-memory").hidden = tab !== "memory";
@@ -703,40 +694,10 @@ function renderPanel() {
   $("#supervisor-messages").hidden = tab !== "chat";
   $("#supervisor-form").hidden = tab !== "chat";
   if (tab === "memory") return renderMemory($("#panel-memory"));
-  if (tab === "activity") return renderActivity($("#panel-body"));
+  if (tab === "activity") return renderActivity($("#panel-activity"));
   renderSupervisor();
-  const ref = lastTurn();
-  if (!ref) { body.innerHTML = ""; body._html = null; return; }
-  const turn = turnState(ref.id), live = turn.live;
-  const running = !TERMINAL.has(turn.status);
-  const active = running || live.learningActive ? live.active : [];
-  let chip = "Done", text = live.stepped.length ? `Stepped in ${live.stepped.length} time${live.stepped.length === 1 ? "" : "s"} this turn.` : "Stayed in the background this turn.";
-  if (live.direct) { chip = "Direct"; text = "Not running in this chat: the worker answers alone, with no review, memory or learning."; }
-  else if (live.learningActive) { chip = "Learning"; text = "Reading the finished session to keep what is worth remembering."; }
-  else if (active.length) {
-    chip = "Investigating";
-    text = (active.length === 1 ? `${lensName(active[0].lens)}: ${active[0].reason}` : `${active.length} things at once, in the background`)
-      + (live.waiting ? ` · ${live.waiting} waiting for a slot` : "");
-  } else if (running) { chip = "Watching"; text = "Following the worker's session. It steps in only with something solid."; }
-  const brain = pref("brain", null);
-  const html = [`<div class="state"><span class="chip${active.length || live.learningActive ? " active" : ""}">${chip}</span><p>${esc(text)}</p>
-    <small>Brain: ${esc(modelTitle(brain || pref("model", null)))} · ${pref("parallel", 2)} at once · ${esc(pref("depth", "balanced"))}</small></div>`];
-  if (active.length) html.push(`<div class="section"><h5>Now</h5>${active.map((c) => consultHTML(c, true)).join("")}</div>`);
-  if (live.files.length) html.push(`<div class="section"><h5>Files changed</h5>${live.files.slice(-8).map((p) => { const st = live.fileStats[p]; return `<div class="list-item mono">${esc(p.split("/").pop())} <span class="l">+${st.added} −${st.removed}</span></div>`; }).join("")}</div>`);
-  if (live.stepped.length) html.push(`<div class="section"><h5>Stepped in <span>${live.stepped.length}</span></h5>${live.stepped.slice(-5).map((s) => `<div class="list-item"><div class="l">${esc(lensName(s.lens))}</div>${esc(s.message || s.reason)}</div>`).join("")}</div>`);
-  if (live.triaged.length) html.push(`<div class="section"><h5>Minor, not investigated <span>${live.triaged.length}</span></h5>${live.triaged.slice(-4).map((t) => `<div class="list-item"><div class="mono">${esc(t.signature)}</div><div class="l">${esc(t.reason)}</div></div>`).join("")}</div>`);
-  if (live.held.length) html.push(`<div class="section"><h5>Kept to itself <span>${live.held.length}</span></h5>${live.held.slice(-4).map((h) => `<div class="list-item"><div class="l">${esc(lensName(h.lens))}</div>${h.finding ? esc(h.finding) + "<br>" : ""}<span class="l">${esc(h.reason)}</span></div>`).join("")}</div>`);
-  if (live.learned.length) html.push(`<div class="section"><h5>Patterns learned</h5>${live.learned.map((l) => `<div class="list-item">${esc(l.cause)}<div class="l">Fix: ${esc(l.fix)}</div></div>`).join("")}</div>`);
-  if (live.learning && live.learning.saved.length) html.push(`<div class="section"><h5>Remembered</h5>${live.learning.saved.map((m) => `<div class="list-item">${esc(m.title || m.subject)}<div class="l">${esc(m.kind)}</div></div>`).join("")}</div>`);
-  const finished = live.finished;
-  if (finished.length) html.push(`<div class="section"><h5>Checks <span>${finished.length}</span></h5>${finished.slice(-8).reverse().map((c) => consultHTML(c, false)).join("")}</div>`);
-  const out = html.join("");
-  if (body._html !== out) { body.innerHTML = out; body._html = out; }
 }
 
-// The Activity tab: a live event feed of the open turn, read from the same trace the chat and panel read (no mock).
-// Four kinds, each a compact expandable card: progress checks, ripple effects (files changed / background work),
-// agent events (subagents), and execution events (tool calls, Aethyros's decisions, errors).
 function activityEvents(live) {
   const out = [];
   const running = live.active;
@@ -750,7 +711,7 @@ function activityEvents(live) {
     const st = live.fileStats[path];
     out.push({ id: `file-${path}`, kind: "ripple", glyph: "✣", label: "Ripple effects",
       detail: `${path.split("/").pop()} · +${st.added} −${st.removed}, ${st.edits} edit${st.edits === 1 ? "" : "s"}`,
-      chips: [st.edits > 1 ? `${st.edits} edits` : "1 edit", live.stepped.some((s) => s.handed) ? "background" : null].filter(Boolean), state: "done" });
+      fullPath: path, chips: [st.edits > 1 ? `${st.edits} edits` : "1 edit", live.stepped.some((s) => s.handed) ? "background" : null].filter(Boolean), state: "done" });
   }
   for (const child of Object.values(live.delegates)) {
     const state = child.status === "running" ? "live" : child.status === "error" ? "failed" : "done";
@@ -775,11 +736,10 @@ function renderActivity(body) {
   const ref = lastTurn();
   if (!ref) { if (body._html !== '<p class="hint">Nothing has run yet.</p>') { body.innerHTML = '<p class="hint">Nothing has run yet.</p>'; body._html = body.innerHTML; } return; }
   const live = turnState(ref.id).live;
-  let events = activityEvents(live);
+  const all = activityEvents(live);
   const kinds = [["progress", "Progress"], ["ripple", "Ripples"], ["agent", "Agents"], ["execution", "Execution"]];
-  const all = events.length;
-  if (S.activityFilter) events = events.filter((e) => e.kind === S.activityFilter);
-  const chipHtml = [["", "All", all], ...kinds.map(([k, l]) => [k, l, activityEvents(live).filter((e) => e.kind === k).length])].map(([k, label, n]) =>
+  const events = S.activityFilter ? all.filter((e) => e.kind === S.activityFilter) : all;
+  const chipHtml = [["", "All", all.length], ...kinds.map(([k, l]) => [k, l, all.filter((e) => e.kind === k).length])].map(([k, label, n]) =>
     `<button class="act-chip${(S.activityFilter || "") === k ? " on" : ""}" data-act-filter="${k}">${label}<span>${n}</span></button>`).join("");
   const cards = events.map((e) => {
     const open = S.activityOpen.has(e.id);
@@ -788,12 +748,15 @@ function renderActivity(body) {
       <div class="act-top"><span class="act-glyph">${e.glyph}</span><b>${esc(e.label)}</b><span class="act-state">${e.state === "live" ? "● live" : e.state === "failed" ? "failed" : ""}</span></div>
       <p class="act-desc">${esc(e.detail)}</p>
       ${chips ? `<div class="act-tags">${chips}</div>` : ""}
+      ${open && e.fullPath ? `<p class="act-desc mono">${esc(e.fullPath)}</p>` : ""}
       ${open ? `<div class="act-actions">${e.delegate ? `<button data-open-delegate="${esc(e.delegate)}" data-turn="${esc(ref.id)}">Open session</button>` : ""}<button data-act-ask="${esc(e.label)} — ${esc(e.detail.slice(0, 200))}">Ask Aethyros</button></div>` : ""}
     </article>`;
   }).join("") || '<p class="hint">Nothing in this category yet.</p>';
   const html = `<div class="act-filters">${chipHtml}</div><div class="act-list">${cards}</div>`;
   if (body._html !== html) {
+    const scroll = body.querySelector(".act-list")?.scrollTop || 0;
     body.innerHTML = html; body._html = html;
+    body.querySelector(".act-list").scrollTop = scroll;
     body.querySelectorAll("[data-act-filter]").forEach((b) => (b.onclick = () => { S.activityFilter = b.dataset.actFilter || null; body._html = null; renderPanel(); }));
     body.querySelectorAll("[data-act-card]").forEach((c) => (c.onclick = (ev) => {
       if (ev.target.closest("[data-act-ask]") || ev.target.closest("[data-open-delegate]")) return;
@@ -887,8 +850,6 @@ function renderComposer() {
   document.querySelectorAll("#strategy button").forEach((b) => b.classList.toggle("on", b.dataset.value === (direct ? "direct" : "aethyros")));
   $("#strategy-hint").textContent = direct ? "The worker alone: no review, memory or learning" : "Aethyros supervises, remembers and learns";
   const running = liveTurn();
-  const worker = running?.address !== "aethyros" ? running?.id || null : null;
-  if (worker !== S.composerTurn) { S.composerTurn = worker; touchComposer(); }
   $("#input").placeholder = running ? "Message the running turn…" : "Give the worker a task…";
   const sendButton = $("#send");
   const empty = !$("#input").value.trim() && !S.attachments.length;
@@ -935,7 +896,7 @@ function renderStatus() {
 let frame = 0;
 function render() {
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => { renderChats(); renderThread(); renderPanel(); renderComposer(); renderStatus(); });
+  frame = requestAnimationFrame(() => { renderChats(); renderSubagentDock(); renderThread(); renderPanel(); renderComposer(); renderStatus(); });
 }
 
 // ---- popovers: models, status --------------------------------------------------------------------------------------------
@@ -1259,7 +1220,8 @@ function wire() {
   $("#delegate-back").onclick = () => {
     const id = S.delegateFocus?.id;
     setDelegateFocus(null);
-    [...$("#thread").querySelectorAll("[data-open-delegate]")].find((item) => item.dataset.openDelegate === id)?.focus();
+    [...document.querySelectorAll("#subagent-dock [data-open-delegate], #thread [data-open-delegate]")]
+      .find((item) => item.dataset.openDelegate === id)?.focus();
   };
   $("#follow-output").onclick = () => { S.following = true; followThread(); };
   $("#thread").addEventListener("scroll", () => {
@@ -1269,7 +1231,6 @@ function wire() {
   }, { passive: true });
   new ResizeObserver(followThread).observe($("#thread"));
   new ResizeObserver(([entry]) => $(".main").style.setProperty("--dock-height", `${entry.target.offsetHeight}px`)).observe($(".dock"));
-  $("#open-composer").onclick = () => { touchComposer(); $("#input").focus(); };
   $("#theme-toggle").onclick = () => setTheme(pref("theme", "dark") === "dark" ? "light" : "dark");
   $("#toggle-panel").onclick = () => {
     const app = $("#app");
@@ -1287,7 +1248,7 @@ function wire() {
     setPref("variants", variants);
   };
   const input = $("#input");
-  input.addEventListener("input", () => { touchComposer(); autosize(); renderComposer(); });
+  input.addEventListener("input", () => { autosize(); renderComposer(); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
   });
@@ -1298,7 +1259,7 @@ function wire() {
   composer.addEventListener("drop", (e) => { e.preventDefault(); composer.classList.remove("drop"); if (e.dataTransfer.files.length) attach([...e.dataTransfer.files]); });
   input.addEventListener("paste", (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); attach(files); } });
   document.querySelectorAll("#strategy button").forEach((b) => (b.onclick = () => { setPref("strategy", b.dataset.value); renderComposer(); }));
-  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { S.panelTab = b.dataset.tab; $("#panel-body")._html = null; renderPanel(); }));
+  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { S.panelTab = b.dataset.tab; renderPanel(); }));
 
   $("#chat-list").addEventListener("click", (e) => {
     const group = e.target.closest("[data-project-toggle], [data-project-new]");
@@ -1325,6 +1286,10 @@ function wire() {
     if (item) { S.active = item.dataset.chat; if (S.delegateFocus) setDelegateFocus(null); $("#supervisor-input").value = ""; $("#thread").dataset.stick = "1"; render(); refreshContext(); }
   });
 
+  $("#subagent-cards").addEventListener("click", (e) => {
+    const delegate = e.target.closest("[data-open-delegate]");
+    if (delegate) setDelegateFocus({ turn: delegate.dataset.turn, id: delegate.dataset.openDelegate });
+  });
   $("#thread").addEventListener("click", async (e) => {
     const delegate = e.target.closest("[data-open-delegate]");
     if (delegate) { setDelegateFocus({ turn: delegate.dataset.turn, id: delegate.dataset.openDelegate }); return; }
@@ -1366,7 +1331,7 @@ function wire() {
     const box = e.target.closest("[data-ask-text]");
     if (box) S.askState[box.dataset.askText][+box.dataset.q].text = box.value;
   });
-  $("#panel-body").addEventListener("click", async (e) => {
+  $("#panel-activity").addEventListener("click", async (e) => {
     const forget = e.target.closest("[data-forget]");
     if (forget && confirm("Forget this memory? Aethyros will no longer recall it.")) {
       try { await api(`v1/aethyros/memory/${forget.dataset.forget}`, { method: "DELETE" }); S.memory = null; renderPanel(); }
@@ -1394,7 +1359,10 @@ async function health() {
 }
 
 // Timers and running clocks redraw once a second while something is live.
-setInterval(() => { if (liveTurn() || Object.values(S.turns).some((t) => t.live.learningActive)) render(); }, 1000);
+setInterval(() => {
+  if (liveTurn() || Object.values(S.turns).some((t) => t.live.learningActive)) render();
+  else if (!$("#subagent-dock").hidden) renderSubagentDock();
+}, 1000);
 
 async function boot() {
   // The launch key came in the address; it is in a cookie now and need not stay visible.

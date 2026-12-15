@@ -179,7 +179,7 @@ final class LocalSidecar {
                 // user first (cards in Aethyros's group chat); reading, searching and fetching do not.
                 let skillWrite = ["aethyros_skills_add_skill": "ask", "aethyros_add_skill": "ask"]
                 let guarded = ["edit": "ask", "bash": "ask", "browse_*": "ask", "browser_*": "ask"].merging(skillWrite) { _, new in new }
-                let delegation = ["*": "deny", AethyrosAgent.researcher: "allow", AethyrosAgent.implementer: "allow"]
+                let delegation = ["*": "deny", AethyrosAgent.researcher: "allow", AethyrosAgent.implementer: "allow", AethyrosAgent.evaluator: "allow"]
                 var workerPermission: [String: Any] = guarded
                 workerPermission["task"] = delegation
                 var directPermission: [String: Any] = skillWrite
@@ -198,6 +198,10 @@ final class LocalSidecar {
                 agents[AethyrosAgent.implementer] = ["description": "Implements and verifies a bounded change.",
                     "mode": "subagent", "permission": noDelegation,
                     "prompt": AethyrosAgent.base + "\nImplement the assigned changes, stay inside their scope, and report exact verification. Do not delegate."]
+                agents[AethyrosAgent.evaluator] = ["description": "Evaluator. Reviews work against acceptance criteria.",
+                    "mode": "subagent", "permission": noDelegation.merging(["edit": "deny", "bash": "deny",
+                        "aethyros_skills_add_skill": "deny", "aethyros_add_skill": "deny"]) { _, new in new },
+                    "prompt": AethyrosAgent.base + "\nReview the work against the stated acceptance criteria. Check evidence, report concrete gaps and uncertainty, and do not edit or delegate."]
                 config["agent"] = agents
                 // Aethyros's own MCP server (aethyros/mcp_server.py): pattern memory, memory of earlier sessions
                 // (aethyros_memory_search) and the worker's aethyros_ask, for the worker and the brain.

@@ -38,6 +38,8 @@ struct ModelInfo: Decodable, Equatable {
     let variants: [String: JSONValue]?
 }
 
+enum ProviderCatalogStatus { case idle, loading, ready, failed }
+
 struct ProviderInfo: Decodable, Identifiable, Equatable {
     let id: String
     let name: String
@@ -222,6 +224,7 @@ final class SessionStore {
     var agent: String?
     var providers: [ProviderInfo] = []
     var connectedProviderIDs: Set<String> = []
+    private(set) var providerCatalogStatus: ProviderCatalogStatus = .idle
     var mcpServers: [MCPInfo] = []
     var mcpLoaded = UserDefaults.standard.object(forKey: "aethyros.mcpLoaded") == nil ? true : UserDefaults.standard.bool(forKey: "aethyros.mcpLoaded")
     var messages: [TranscriptRow] = []
@@ -255,6 +258,8 @@ final class SessionStore {
     private var refresh: Task<Void, Never>?
     private var catalogLoad: Task<Void, Never>?
     private var catalogDirectory: String?
+    private var providerLoad: Task<Void, Never>?
+    private var providerDirectory: String?
     private var records: [String: NativeMessageRecord] = [:]
     private var sessionSettings: [String: SessionSettings] = SessionStore.loadSessionSettings()
     private var isLoadingSettings = false
@@ -316,8 +321,9 @@ final class SessionStore {
             connected = true
             connecting = false
             if ProcessInfo.processInfo.environment["AETHYROS_MEASURE"] == "1" { try? FileHandle.standardOutput.write(contentsOf: Data("AETHYROS_ENGINE_READY\n".utf8)) }
-            startEvents(engine)
             if workspace == nil { workspace = UserDefaults.standard.string(forKey: "aethyros.workspace") }
+            refreshProviders()
+            startEvents(engine)
             Task {
                 await syncServer()
                 if selectedID == nil, restoreLastSession, ProcessInfo.processInfo.environment["AETHYROS_BENCHMARK_ROWS"].flatMap(Int.init) == nil,
@@ -342,6 +348,10 @@ final class SessionStore {
         stream?.cancel()
         refresh?.cancel()
         catalogLoad?.cancel()
+        catalogLoad = nil
+        providerLoad?.cancel()
+        providerLoad = nil
+        providerCatalogStatus = .idle
         paint?.cancel()
         sidecar.stop()
         connection = nil
@@ -600,8 +610,7 @@ final class SessionStore {
             let encodedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
             let body = try JSONEncoder().encode(APIKeyAuth(key: key.trimmingCharacters(in: .whitespacesAndNewlines)))
             _ = try await connection.data("/auth/\(encodedID)", directory: currentDirectory, method: "PUT", body: body)
-            catalogLoad?.cancel(); catalogLoad = nil; catalogDirectory = nil
-            refreshCatalog()
+            refreshProviders(force: true)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -610,8 +619,7 @@ final class SessionStore {
         do {
             let encodedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
             _ = try await connection.data("/auth/\(encodedID)", directory: currentDirectory, method: "DELETE", body: nil)
-            catalogLoad?.cancel(); catalogLoad = nil; catalogDirectory = nil
-            refreshCatalog()
+            refreshProviders(force: true)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -634,32 +642,58 @@ final class SessionStore {
 
     private func refreshCatalog() {
         guard let connection else { return }
+        refreshProviders()
         let directory = currentDirectory
         if catalogLoad != nil && catalogDirectory == directory { return }
+        catalogLoad?.cancel()
         catalogDirectory = directory
         catalogLoad = Task {
-            defer { if catalogDirectory == directory { catalogLoad = nil } }
+            defer { if !Task.isCancelled { catalogLoad = nil } }
             struct Config: Decodable { let instructions: [String]? }
-            struct Catalog: Decodable { let all: [ProviderInfo]; let connected: [String]; let `default`: [String: String] }
             async let incomingAgents: [AgentInfo]? = try? connection.get("/agent", directory: directory)
             async let incomingSkills: [SkillInfo]? = try? connection.get("/skill", directory: directory)
             async let incomingConfig: Config? = try? connection.get("/config", directory: directory)
-            async let incomingModels: Catalog? = try? connection.get("/provider", directory: directory)
-            let (newAgents, newSkills, config, catalog) = await (incomingAgents, incomingSkills, incomingConfig, incomingModels)
+            let (newAgents, newSkills, config) = await (incomingAgents, incomingSkills, incomingConfig)
             guard !Task.isCancelled, currentDirectory == directory else { return }
             agents = (newAgents ?? []).filter { $0.hidden != true }
             skills = newSkills ?? []
             instructions = config?.instructions ?? []
-            if let catalog {
-                providers = catalog.all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                connectedProviderIDs = Set(catalog.connected)
-                models = catalog.all.filter { connectedProviderIDs.contains($0.id) }.flatMap { provider in
-                    provider.models.map { id, model in ModelChoice(reference: .init(providerID: provider.id, modelID: id), title: model.name, limit: model.limit?.context,
-                                                                   variants: ReasoningLevel.ordered(model.variants.map { Array($0.keys) } ?? [])) }
-                }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-                if let model, !models.contains(where: { $0.reference == model }) { self.model = nil }
-                if model == nil { restoreModel() }
+        }
+    }
+
+    /// The model picker can load as soon as the engine is healthy, even if session or skill discovery fails.
+    func refreshProviders(force: Bool = false) {
+        guard let connection else { return }
+        let directory = currentDirectory
+        if !force && providerDirectory == directory && (providerLoad != nil || providerCatalogStatus == .ready) { return }
+        providerLoad?.cancel()
+        providerDirectory = directory
+        providerCatalogStatus = .loading
+        providerLoad = Task {
+            defer { if !Task.isCancelled { providerLoad = nil } }
+            struct Catalog: Decodable { let all: [ProviderInfo]; let connected: [String] }
+            for delay in [Duration.zero, .milliseconds(350), .seconds(1)] {
+                do {
+                    try await Task.sleep(for: delay)
+                    let catalog: Catalog = try await connection.get("/provider", directory: directory)
+                    guard !Task.isCancelled, currentDirectory == directory else { return }
+                    providers = catalog.all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                    connectedProviderIDs = Set(catalog.connected)
+                    models = providers.filter { connectedProviderIDs.contains($0.id) }.flatMap { provider in
+                        provider.models.map { id, model in
+                            ModelChoice(reference: .init(providerID: provider.id, modelID: id), title: model.name, limit: model.limit?.context,
+                                        variants: ReasoningLevel.ordered(model.variants.map { Array($0.keys) } ?? []))
+                        }
+                    }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                    providerCatalogStatus = .ready
+                    if let model, !models.contains(where: { $0.reference == model }) { self.model = nil }
+                    if model == nil { restoreModel() }
+                    return
+                } catch {
+                    if Task.isCancelled || currentDirectory != directory { return }
+                }
             }
+            providerCatalogStatus = .failed
         }
     }
 
@@ -703,6 +737,7 @@ final class SessionStore {
     private func streamOpened() async {
         connected = true
         if previouslyConnected {
+            refreshProviders(force: true)
             await syncServer()
             if let selectedID { await loadHistory(selectedID) }
         }

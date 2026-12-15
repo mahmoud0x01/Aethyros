@@ -149,9 +149,11 @@ def engine_config(root, resources, python):
     guarded = {"edit": "ask", "bash": "ask", "browse_*": "ask", "browser_*": "ask"}
     skill_write = {"aethyros_skills_add_skill": "ask", "aethyros_add_skill": "ask"}
     guarded.update(skill_write)
-    delegation = {"task": {"*": "deny", "aethyros-researcher": "allow", "aethyros-implementer": "allow"}}
+    delegation = {"task": {"*": "deny", "aethyros-researcher": "allow", "aethyros-implementer": "allow",
+                           "aethyros-evaluator": "allow"}}
     worker_prompt = AGENT_PROMPT + ("\nWhen it materially helps, use task with aethyros-researcher for evidence or "
-        "aethyros-implementer for a bounded change. State the goal, permitted scope, constraints and expected verification. "
+        "aethyros-implementer for a bounded change, or aethyros-evaluator for an independent review. "
+        "State the goal, permitted scope, constraints and expected verification. "
         "Use background mode for independent work and avoid overlapping writes. Integrate and verify the result yourself.")
     agents = config.get("agent") or {}
     agents[WORKER] = {"description": "Aethyros worker: does the user's task under Aethyros's supervision",
@@ -166,6 +168,9 @@ def engine_config(root, resources, python):
     agents["aethyros-implementer"] = {"description": "Implements and verifies a bounded change.", "mode": "subagent",
         "prompt": AGENT_PROMPT + "\nImplement the assigned changes, stay inside their scope, and report exact verification. Do not delegate.",
         "permission": {**guarded, "task": "deny"}}
+    agents["aethyros-evaluator"] = {"description": "Evaluator. Reviews work against acceptance criteria.",
+        "mode": "subagent", "permission": {**guarded, **dict.fromkeys(skill_write, "deny"), "edit": "deny", "bash": "deny", "task": "deny"},
+        "prompt": AGENT_PROMPT + "\nReview the work against the stated acceptance criteria. Check evidence, report concrete gaps and uncertainty, and do not edit or delegate."}
     config["agent"] = agents
     servers = config.get("mcp") or {}
     servers["aethyros"] = {"type": "local", "enabled": True,

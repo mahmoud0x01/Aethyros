@@ -113,6 +113,8 @@ struct ChatOptions {
 
 extension AethyrosModel {
     var activeChat: AethyrosChat? { chats.first { $0.id == activeChatID } }
+    private static let historyPageSize = 5
+    var visibleTurns: ArraySlice<TurnRef> { (activeChat?.shown ?? []).dropFirst(historyStart) }
     var currentProject: String? { activeChat == nil ? draftProject : activeChat?.project }
     var knownProjects: [String] {
         Array(Set(projects + chats.compactMap(\.project))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -121,6 +123,7 @@ extension AethyrosModel {
     func newChat() {
         draftProject = currentProject
         activeChatID = nil
+        historyStart = 0
         selectedID = nil
     }
 
@@ -134,7 +137,9 @@ extension AethyrosModel {
     }
 
     func openChat(_ id: String, store: SessionStore) {
+        guard activeChatID != id else { return }
         activeChatID = id
+        historyStart = max(0, (activeChat?.shown.count ?? 0) - Self.historyPageSize)
         selectedID = activeChat?.shown.last?.id
         Task { await refreshTurns(store) }
     }
@@ -145,19 +150,45 @@ extension AethyrosModel {
         AethyrosChats.save(chats)
     }
 
-    /// Reads every turn of the open chat that is not settled yet (and any not seen before).
+    /// Reopen at the latest exchange. Older turns load when the reader asks for them.
     func refreshTurns(_ store: SessionStore) async {
-        guard let chat = activeChat else { return }
-        let streaming = Verbosity.current == .high
-        for ref in chat.turns {
+        guard store.connected, let chat = activeChat else { return }
+        for ref in visibleTurns.reversed() {
+            guard !Task.isCancelled, activeChatID == chat.id else { return }
+            await refreshTurn(store, ref)
+        }
+        // The worker session may be older than the visible window after a long supervisor conversation.
+        if let worker = chat.shown.last(where: { $0.address != "aethyros" }), turns[worker.id] == nil,
+           activeChatID == chat.id, !Task.isCancelled { await refreshTurn(store, worker) }
+    }
+
+    func loadEarlierTurns(_ store: SessionStore) async -> Bool {
+        guard store.connected, let chat = activeChat, historyStart > 0, !loadingOlderTurns else { return false }
+        let start = max(0, historyStart - Self.historyPageSize)
+        loadingOlderTurns = true
+        defer { loadingOlderTurns = false }
+        for ref in chat.shown.dropFirst(start).prefix(historyStart - start).reversed() {
+            guard !Task.isCancelled, activeChatID == chat.id else { return false }
+            await refreshTurn(store, ref)
+        }
+        guard activeChatID == chat.id, !Task.isCancelled else { return false }
+        historyStart = start
+        return true
+    }
+
+    private func refreshTurn(_ store: SessionStore, _ ref: TurnRef) async {
+        if let running = turnRefreshes[ref.id] { await running.value; return }
+        let task = Task {
+            let streaming = Verbosity.current == .high
             for (id, strategy) in [(ref.id, ref.partner == nil ? ref.strategy : "direct")] + (ref.partner.map { [($0, "fixed")] } ?? []) {
-                // High verbosity follows each unfinished turn's trace, and reads a finished one's steps once. A dual-brain
-                // turn is always followed: its group chat is the trace.
                 if (streaming || strategy == "duo") && streamWanted(id) { await refreshStream(store, id) }
                 if let known = turns[id], known.terminal, known.answer != nil || known.status != "COMPLETED" { continue }
-                if let summary = try? await summarize(store, id, ref: ref, strategy: strategy) { turns[id] = summary }
+                if let summary = try? await summarize(store, id, ref: ref, strategy: strategy), turns[id] != summary { turns[id] = summary }
             }
         }
+        turnRefreshes[ref.id] = task
+        await task.value
+        turnRefreshes.removeValue(forKey: ref.id)
     }
 
     /// Whether a turn's stream still has steps to read: never read, still running, or finished but its final step
@@ -176,6 +207,16 @@ extension AethyrosModel {
         var summary = TurnSummary(id: id, objective: ref.message, status: status, strategy: strategy, mode: ref.mode,
                                   chosen: nil, answer: nil, question: nil, uncertainties: [], claims: 0, backed: 0, memoryUsed: 0,
                                   model: ref.model)
+        if strategy == "duo" {
+            if summary.terminal, let result = try? await json(store, "v1/tasks/\(id)/result") {
+                summary.answer = result["result"]?["answer"]?.string
+                summary.uncertainties = result["result"]?["uncertainties"]?.array.compactMap(\.string) ?? []
+            }
+            if status == "BUDGET_EXCEEDED" || status == "FAILED" {
+                summary.stop = duoLive[id]?.stopReason
+            }
+            return summary
+        }
         if let sources = try? await json(store, "v1/tasks/\(id)/sources") {
             summary.memoryUsed = sources.array.filter { $0["type"]?.string == "memory" }.count
             summary.evidence = sources.array.compactMap { source in
@@ -226,6 +267,16 @@ extension AethyrosModel {
         guard let model = store.model else { error = "Choose a model first: provider / model, at the top of the chat."; return false }
         let startingChatID = activeChatID
         let project = currentProject
+        submitting = true
+        defer { submitting = false }
+        if let latest = activeChat?.shown.last, latest.strategy == "duo", turns[latest.id] == nil {
+            await refreshTurn(store, latest)
+            guard activeChatID == startingChatID else { return false }
+            guard turns[latest.id] != nil else {
+                error = "Couldn’t load the last turn. Try sending again."
+                return false
+            }
+        }
         // A running turn: the message joins it instead of starting a new turn.
         if let live = liveDuo {
             do {
@@ -250,9 +301,18 @@ extension AethyrosModel {
         let objective = mention ? String(message.dropFirst("@aethyros".count)).trimmingCharacters(in: .whitespaces) : message
         // A rewound chat continues in its session from the rewind point (the service drops what was rewound first).
         let rewound = activeChat?.rewind
+        if rewound == nil, let chat = activeChat, chatSession(chat) == nil {
+            for ref in chat.shown.reversed() where ref.strategy == "duo" && ref.address != "aethyros" {
+                await refreshTurn(store, ref)
+                guard activeChatID == startingChatID else { return false }
+                if chatSession(chat) != nil { break }
+                guard streamCursor[ref.id] != nil else {
+                    error = "Couldn’t restore the worker’s session. Try sending again."
+                    return false
+                }
+            }
+        }
         let session: String? = rewound != nil ? rewound?.session : activeChat.flatMap { chatSession($0) }
-        submitting = true
-        defer { submitting = false }
         do {
             if !direct && memoryOn { try await enableMemory(store) }
             var body: [String: Any] = ["objective": objective.isEmpty ? message : objective, "strategy": "duo",

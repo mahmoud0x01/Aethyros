@@ -80,7 +80,9 @@ struct AethyrosModelPicker: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
                 TextField("Search providers and models", text: $query).textFieldStyle(.plain).focused($focused)
-                Text("\(store.connectedProviderIDs.count) providers").font(AethyrosFont.font(11)).foregroundStyle(palette.faint)
+                if store.providerCatalogStatus == .ready || !store.connectedProviderIDs.isEmpty {
+                    Text("\(store.connectedProviderIDs.count) providers").font(AethyrosFont.font(11)).foregroundStyle(palette.faint)
+                }
             }
             .font(AethyrosFont.font(14)).padding(.horizontal, 14).frame(height: 44)
             Divider().opacity(0.5)
@@ -108,8 +110,18 @@ struct AethyrosModelPicker: View {
                         }
                     }
                     if groups.isEmpty {
-                        Text(store.connected ? "No connected provider has a model matching \u{201C}\(query)\u{201D}." : "The engine is starting…")
-                            .font(AethyrosFont.font(13)).foregroundStyle(palette.muted).padding(16)
+                        VStack(alignment: .leading, spacing: 10) {
+                            switch store.providerCatalogStatus {
+                            case .idle, .loading:
+                                ProgressView(store.connected ? "Loading providers…" : "Starting the engine…").controlSize(.small)
+                            case .failed:
+                                Text("Couldn’t load providers.")
+                                Button("Retry") { store.refreshProviders(force: true) }.buttonStyle(.bordered)
+                            case .ready:
+                                Text(query.isEmpty ? "No connected providers have models." : "No models match “\(query)”.")
+                            }
+                        }
+                        .font(AethyrosFont.font(13)).foregroundStyle(palette.muted).padding(16)
                     }
                 }
             }
@@ -120,7 +132,7 @@ struct AethyrosModelPicker: View {
         }
         .frame(width: 420, height: 480)
         .background(palette.panel)
-        .onAppear { focused = true }
+        .onAppear { focused = true; store.refreshProviders() }
     }
 
     private func row(title: String, detail: String, subtitle: String = "", selected: Bool, action: @escaping () -> Void) -> some View {

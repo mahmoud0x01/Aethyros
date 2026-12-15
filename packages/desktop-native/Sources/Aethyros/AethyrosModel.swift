@@ -101,6 +101,10 @@ final class AethyrosModel {
     var projects = UserDefaults.standard.stringArray(forKey: "aethyros.projects") ?? []
     var draftProject: String?
     var activeChatID: String?
+    var historyStart = 0
+    var loadingOlderTurns = false
+    @ObservationIgnored var turnRefreshes: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var streamRefreshes: [String: Task<Void, Never>] = [:]
     var turns: [String: TurnSummary] = [:]
     var memoryOn = true
     /// Outcome of "Remember" per claim, keyed "taskID#ordinal".

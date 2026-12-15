@@ -107,9 +107,12 @@ export class Live {
       case "duo.user_message":
         this.items.push({ type: "you", id: `u${n}`, text: s("text"), aethyros: s("to") === "aethyros", files: d.attachments || [] });
         break;
-      case "duo.delegate":
-        this.delegates[s("id")] = d;
+      case "duo.delegate": {
+        const previous = this.delegates[s("id")];
+        this.delegates[s("id")] = { ...d, started: epoch(d.started) || previous?.started || when,
+          ended: previous?.ended || (["completed", "error"].includes(d.status) ? when : null) };
         break;
+      }
       case "duo.y.reasoning": {
         const pid = s("pid");
         let t = this.thoughts[pid];

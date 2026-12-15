@@ -44,7 +44,6 @@
       </section>
 
       <footer class="dock">
-        <div class="dock-content"><div>
         <div id="attachments" class="attachments"></div>
         <div class="composer">
           <textarea id="input" rows="1" placeholder="Give the worker a task…" aria-label="Message"></textarea>
@@ -62,10 +61,10 @@
             <button id="send" class="send" title="Send (Enter)">↑</button>
           </div>
         </div>
-        </div></div>
-        <button id="open-composer" class="open-composer" aria-label="Open composer" title="Open composer" inert>
-          <img src="/ui/icon.png" alt="">
-        </button>
+        <details id="subagent-dock" class="subagent-dock" open hidden>
+          <summary><span>Subagents</span><small id="subagent-count"></small></summary>
+          <div id="subagent-cards" class="subagent-cards"></div>
+        </details>
       </footer>
     </main>
 

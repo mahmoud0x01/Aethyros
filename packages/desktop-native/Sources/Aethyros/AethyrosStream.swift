@@ -173,12 +173,7 @@ struct StreamEvent: Identifiable, Equatable {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    private static func parse(_ text: String?) -> Date? {
-        guard let text, text.count >= 19 else { return nil }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return f.date(from: String(text.prefix(19)))
-    }
+    private static func parse(_ text: String?) -> Date? { DuoLive.date(text) }
 }
 
 extension String {
@@ -189,28 +184,38 @@ extension String {
 extension AethyrosModel {
     /// Appends the new steps of one task's trace to its stream. Cheap when nothing changed (an empty page).
     func refreshStream(_ store: SessionStore, _ id: String) async {
-        var after = streamCursor[id] ?? 0
-        while true {
-            guard let page = try? await json(store, "v1/tasks/\(id)/trace", query: [URLQueryItem(name: "after", value: String(after))]) else { return }
-            let events = page.array
-            guard let last = events.last?["seq"]?.int else { streamCursor[id] = max(after, streamCursor[id] ?? 0); return }
-            after = last
-            streamCursor[id] = max(after, streamCursor[id] ?? 0)
-            // Two refreshes can overlap (the poll loop and a settings change); a step is kept once, by its sequence.
-            let known = streams[id]?.last?.id ?? -1
-            let mapped = events.compactMap(StreamEvent.from).filter { $0.id > known }
-            if !mapped.isEmpty { streams[id, default: []].append(contentsOf: mapped) }
-            // The group chat of a dual-brain turn comes from the same events.
-            let seen = duo[id]?.last?.id ?? -1
-            let lines = events.compactMap(DuoEntry.from).filter { $0.id > seen }
-            if !lines.isEmpty { duo[id, default: []].append(contentsOf: lines) }
-            if events.contains(where: { ($0["kind"]?.string ?? "").hasPrefix("duo.") }) {
-                var live = duoLive[id] ?? DuoLive()
-                for event in events { live.apply(event) }
-                duoLive[id] = live
+        if let running = streamRefreshes[id] { await running.value; return }
+        let task = Task {
+            var after = streamCursor[id] ?? 0
+            var live = duoLive[id] ?? DuoLive()
+            var steps: [StreamEvent] = []
+            var lines: [DuoEntry] = []
+            var changed = false
+            while !Task.isCancelled {
+                guard let page = try? await json(store, "v1/tasks/\(id)/trace", query: [URLQueryItem(name: "after", value: String(after))]) else { break }
+                let events = page.array
+                guard let last = events.last?["seq"]?.int, last > after else {
+                    if streamCursor[id] == nil { streamCursor[id] = after }
+                    break
+                }
+                after = last
+                steps.append(contentsOf: events.compactMap(StreamEvent.from))
+                lines.append(contentsOf: events.compactMap(DuoEntry.from))
+                if live.seq > 0 || events.contains(where: { ($0["kind"]?.string ?? "").hasPrefix("duo.") }) {
+                    for event in events { live.apply(event) }
+                    changed = true
+                }
+                if events.count < 100 { break }
             }
-            if events.count < 100 { return }
+            // Publish one replay per turn; archived pages must not each trigger a layout and scroll.
+            if !steps.isEmpty { streams[id, default: []].append(contentsOf: steps) }
+            if !lines.isEmpty { duo[id, default: []].append(contentsOf: lines) }
+            if changed { duoLive[id] = live }
+            if after > 0 { streamCursor[id] = after }
         }
+        streamRefreshes[id] = task
+        await task.value
+        streamRefreshes.removeValue(forKey: id)
     }
 
     /// Steps, model calls and wall time of a finished stream, for its folded summary line.
