@@ -189,7 +189,7 @@ struct AethyrosSubagentDock: View {
                 HStack(spacing: 6) {
                     Image(systemName: Self.symbol(delegate.role)).font(.system(size: 10, weight: .medium)).foregroundStyle(p.signal)
                     Text(delegate.role.replacingOccurrences(of: "-", with: " ").capitalized)
-                        .font(AethyrosFont.font(11.5, .semibold)).lineLimit(1)
+                        .font(AethyrosFont.font(11.5, .semibold)).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 4)
                     if let started = delegate.started {
                         TimelineView(.animation(minimumInterval: 1, paused: !live)) { context in
@@ -210,7 +210,7 @@ struct AethyrosSubagentDock: View {
                     Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold)).foregroundStyle(p.signal)
                 }
             }
-            .padding(9).frame(width: 168, alignment: .leading)
+            .padding(9).frame(width: 184, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.card.opacity(p.dark ? 0.6 : 0.9)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(live ? p.gold.opacity(0.3) : p.hairline, lineWidth: 1))
             .contentShape(Rectangle())

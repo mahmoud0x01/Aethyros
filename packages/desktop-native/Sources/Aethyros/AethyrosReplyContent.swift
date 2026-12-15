@@ -134,6 +134,18 @@ struct AethyrosReplyContent: View {
             }
             .foregroundStyle(palette.signal)
             .chartForegroundStyleScale(range: [palette.signal])
+            .chartXAxis {
+                AxisMarks { _ in
+                    AxisGridLine().foregroundStyle(palette.hairline)
+                    AxisValueLabel().foregroundStyle(palette.muted)
+                }
+            }
+            .chartYAxis {
+                AxisMarks { _ in
+                    AxisGridLine().foregroundStyle(palette.hairline)
+                    AxisValueLabel().foregroundStyle(palette.muted)
+                }
+            }
             .frame(height: 180)
             .accessibilityLabel(chart.title ?? "Chart")
         }
@@ -160,9 +172,10 @@ struct AethyrosReplyContent: View {
                         guard length > 0 else { continue }
                         let x = dx / length, y = dy / length
                         let inset = min(box.width / 2 / max(abs(x), 0.0001), box.height / 2 / max(abs(y), 0.0001))
+                        let tail = CGPoint(x: from.x + x * inset, y: from.y + y * inset)
                         let tip = CGPoint(x: to.x - x * inset, y: to.y - y * inset)
                         let path = Path { p in
-                            p.move(to: from); p.addLine(to: tip)
+                            p.move(to: tail); p.addLine(to: tip)
                             p.move(to: CGPoint(x: tip.x - x * 7 - y * 4, y: tip.y - y * 7 + x * 4))
                             p.addLine(to: tip)
                             p.addLine(to: CGPoint(x: tip.x - x * 7 + y * 4, y: tip.y - y * 7 - x * 4))
