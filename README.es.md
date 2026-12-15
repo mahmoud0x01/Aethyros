@@ -99,16 +99,16 @@ El cerebro de Aethyros se construye sobre ocho inteligencias cognitivas. Cada un
 
 ### Instalación
 
-**macOS** (macOS 26 o posterior, Intel; funciona en Apple silicon mediante Rosetta 2): descarga `Aethyros-1.0.0-macOS-x64.zip` desde la página de [Releases](https://github.com/mahmoud0x01/Aethyros/releases), descomprímelo y mueve `Aethyros.app` a Aplicaciones. La app aún no está notarizada, así que macOS la bloquea en el primer inicio: abre **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente** (Open Anyway), o ejecuta:
+**macOS** (macOS 26 o posterior, Intel; funciona en Apple silicon mediante Rosetta 2): descarga `Aethyros-1.1.0-macOS-x64.zip` desde la página de [Releases](https://github.com/mahmoud0x01/Aethyros/releases), descomprímelo y mueve `Aethyros.app` a Aplicaciones. La app aún no está notarizada, así que macOS la bloquea en el primer inicio: abre **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente** (Open Anyway), o ejecuta:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Aethyros.app
 ```
 
-**Linux** (x86_64, glibc 2.39 o posterior: Ubuntu 24.04, Debian 13, Fedora 40 y más recientes): descarga `Aethyros-1.0.0-x86_64.AppImage` desde la página de Releases y ejecuta:
+**Linux** (x86_64, glibc 2.39 o posterior: Ubuntu 24.04, Debian 13, Fedora 40 y más recientes): descarga `Aethyros-1.1.0-x86_64.AppImage` desde la página de Releases y ejecuta:
 
 ```bash
-chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
+chmod +x Aethyros-1.1.0-x86_64.AppImage && ./Aethyros-1.1.0-x86_64.AppImage
 ```
 
 Cada release incluye adjunto un archivo `SHA256SUMS` para verificar tu descarga.

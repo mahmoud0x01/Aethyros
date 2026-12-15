@@ -72,6 +72,11 @@ Aethyros's brain is built on eight cognitive intelligences. Each one wakes at th
 
 ### Features
 
+- **Project chats**: open a folder, group its conversations in the sidebar, and inherit the selected chat’s project when starting a new one.
+- **Talk to Aethyros**: use the right sidebar to ask about the current session or ask Aethyros to steer the worker.
+- **Researcher and implementer**: the worker can delegate bounded work. Open a subagent’s live session and return to the main chat at any time.
+- **Skills**: import local skills, enable them by task type, and let the built-in skills router suggest what to load.
+- **Appearance**: pick a preset accent or choose a custom color in Settings.
 - **Live session**: thinking as it streams with real durations, every tool call as a card with its output and diff,
   the worker's plan as a to-do list, questions from either model as cards you answer in place.
 - **Permissions your way**: *Ask* puts each command, file edit and browser action to you on its card; *Full access*
@@ -81,7 +86,7 @@ Aethyros's brain is built on eight cognitive intelligences. Each one wakes at th
 - **Context you can see**: a ring in the prompt bar shows how full the conversation is; Aethyros compacts it before
   your next message once it passes the share you set, or when you press *Compact now*.
 - **Memory**: lessons from finished sessions (root causes, fixes, project facts) come back when a later task touches
-  the same ground. You can read and forget them.
+  the same ground. Aethyros checks whether a principle from another project applies to the current task before sharing it with the worker. You can read and forget memories.
 - **Any model**: connect a provider with its API key, or add any OpenAI-compatible endpoint. Pick each model's
   reasoning level where the provider offers one.
 - **Attachments**: drop or paste files, folders and images into the prompt bar.
@@ -91,16 +96,16 @@ Aethyros's brain is built on eight cognitive intelligences. Each one wakes at th
 
 ### Installation
 
-**macOS** (macOS 26 or later, Intel; runs on Apple silicon through Rosetta 2): download `Aethyros-1.0.0-macOS-x64.zip` from the [Releases](https://github.com/mahmoud0x01/Aethyros/releases) page, unzip it and move `Aethyros.app` to Applications. The app is not notarized yet, so macOS blocks it on first launch: open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
+**macOS** (macOS 26 or later, Intel; runs on Apple silicon through Rosetta 2): download `Aethyros-1.1.0-macOS-x64.zip` from the [Releases](https://github.com/mahmoud0x01/Aethyros/releases) page, unzip it and move `Aethyros.app` to Applications. The app is not notarized yet, so macOS blocks it on first launch: open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Aethyros.app
 ```
 
-**Linux** (x86_64, glibc 2.39 or later: Ubuntu 24.04, Debian 13, Fedora 40 and newer): download `Aethyros-1.0.0-x86_64.AppImage` from the Releases page, then:
+**Linux** (x86_64, glibc 2.39 or later: Ubuntu 24.04, Debian 13, Fedora 40 and newer): download `Aethyros-1.1.0-x86_64.AppImage` from the Releases page, then:
 
 ```bash
-chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
+chmod +x Aethyros-1.1.0-x86_64.AppImage && ./Aethyros-1.1.0-x86_64.AppImage
 ```
 
 Each release has a `SHA256SUMS` file attached, so you can verify your download.
@@ -176,7 +181,7 @@ Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first. To rep
 
 ### Be an early contributor
 
-Aethyros is at 1.0, and the people who join now shape where it goes. There are two ways in:
+Aethyros is at 1.1, and the people who join now shape where it goes. There are two ways in:
 
 - **Open a useful pull request**: fixes, new tests, docs, translations, platform work. Read [CONTRIBUTING.md](CONTRIBUTING.md), and for anything big, start with an issue so we can agree on the approach first.
 - **Join [r/aethyros](https://www.reddit.com/r/aethyros)**: share ideas, report bugs, show sessions where Aethyros helped or got in the way, and talk about where it should go. Bugs can also go to [GitHub Issues](https://github.com/mahmoud0x01/Aethyros/issues).

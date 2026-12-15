@@ -96,7 +96,7 @@
 
 ### التثبيت
 
-**macOS** (الإصدار 26 أو أحدث، معالج Intel؛ ويعمل على شرائح Apple عبر Rosetta 2): نزّل `Aethyros-1.0.0-macOS-x64.zip` من صفحة [Releases](https://github.com/mahmoud0x01/Aethyros/releases)، وفُكّ ضغطه وانقل `Aethyros.app` إلى مجلد التطبيقات. التطبيق غير موثَّق (notarized) بعد، لذا يحظره macOS عند أول تشغيل: افتح **إعدادات النظام ← الخصوصية والأمان** واضغط **فتح على أي حال** (Open Anyway)، أو نفّذ:
+**macOS** (الإصدار 26 أو أحدث، معالج Intel؛ ويعمل على شرائح Apple عبر Rosetta 2): نزّل `Aethyros-1.1.0-macOS-x64.zip` من صفحة [Releases](https://github.com/mahmoud0x01/Aethyros/releases)، وفُكّ ضغطه وانقل `Aethyros.app` إلى مجلد التطبيقات. التطبيق غير موثَّق (notarized) بعد، لذا يحظره macOS عند أول تشغيل: افتح **إعدادات النظام ← الخصوصية والأمان** واضغط **فتح على أي حال** (Open Anyway)، أو نفّذ:
 
 </div>
 
@@ -106,12 +106,12 @@ xattr -dr com.apple.quarantine /Applications/Aethyros.app
 
 <div dir="rtl">
 
-**Linux** (x86_64، مع glibc 2.39 أو أحدث: Ubuntu 24.04 وDebian 13 وFedora 40 وما بعدها): نزّل `Aethyros-1.0.0-x86_64.AppImage` من صفحة Releases ثم نفّذ:
+**Linux** (x86_64، مع glibc 2.39 أو أحدث: Ubuntu 24.04 وDebian 13 وFedora 40 وما بعدها): نزّل `Aethyros-1.1.0-x86_64.AppImage` من صفحة Releases ثم نفّذ:
 
 </div>
 
 ```bash
-chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
+chmod +x Aethyros-1.1.0-x86_64.AppImage && ./Aethyros-1.1.0-x86_64.AppImage
 ```
 
 <div dir="rtl">

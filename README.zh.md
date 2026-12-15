@@ -93,16 +93,16 @@ Aethyros 的大脑建立在八种认知智能之上。工作者运行时，每�
 
 ### 安装
 
-**macOS**（macOS 26 或更高版本，Intel；在 Apple 芯片上通过 Rosetta 2 运行）：从 [Releases](https://github.com/mahmoud0x01/Aethyros/releases) 页面下载 `Aethyros-1.0.0-macOS-x64.zip`，解压后把 `Aethyros.app` 移动到“应用程序”文件夹。应用尚未经过公证（notarize），因此 macOS 会在首次启动时拦截它：打开 **系统设置 → 隐私与安全性**，点击 **仍要打开（Open Anyway）**，或运行：
+**macOS**（macOS 26 或更高版本，Intel；在 Apple 芯片上通过 Rosetta 2 运行）：从 [Releases](https://github.com/mahmoud0x01/Aethyros/releases) 页面下载 `Aethyros-1.1.0-macOS-x64.zip`，解压后把 `Aethyros.app` 移动到“应用程序”文件夹。应用尚未经过公证（notarize），因此 macOS 会在首次启动时拦截它：打开 **系统设置 → 隐私与安全性**，点击 **仍要打开（Open Anyway）**，或运行：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Aethyros.app
 ```
 
-**Linux**（x86_64，glibc 2.39 或更高：Ubuntu 24.04、Debian 13、Fedora 40 及更新版本）：从 Releases 页面下载 `Aethyros-1.0.0-x86_64.AppImage`，然后运行：
+**Linux**（x86_64，glibc 2.39 或更高：Ubuntu 24.04、Debian 13、Fedora 40 及更新版本）：从 Releases 页面下载 `Aethyros-1.1.0-x86_64.AppImage`，然后运行：
 
 ```bash
-chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
+chmod +x Aethyros-1.1.0-x86_64.AppImage && ./Aethyros-1.1.0-x86_64.AppImage
 ```
 
 每个发布版本都附带 `SHA256SUMS` 文件，可用来校验下载内容。

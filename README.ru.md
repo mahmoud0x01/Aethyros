@@ -98,16 +98,16 @@ MCP-серверами. **Aethyros**, его «мозг», наблюдает з
 
 ### Установка
 
-**macOS** (macOS 26 или новее, Intel; на Apple silicon работает через Rosetta 2): скачайте `Aethyros-1.0.0-macOS-x64.zip` со страницы [Releases](https://github.com/mahmoud0x01/Aethyros/releases), распакуйте и переместите `Aethyros.app` в «Программы». Приложение пока не нотаризовано, поэтому при первом запуске macOS блокирует его: откройте **Системные настройки → Конфиденциальность и безопасность** и нажмите **Всё равно открыть** (Open Anyway) либо выполните:
+**macOS** (macOS 26 или новее, Intel; на Apple silicon работает через Rosetta 2): скачайте `Aethyros-1.1.0-macOS-x64.zip` со страницы [Releases](https://github.com/mahmoud0x01/Aethyros/releases), распакуйте и переместите `Aethyros.app` в «Программы». Приложение пока не нотаризовано, поэтому при первом запуске macOS блокирует его: откройте **Системные настройки → Конфиденциальность и безопасность** и нажмите **Всё равно открыть** (Open Anyway) либо выполните:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Aethyros.app
 ```
 
-**Linux** (x86_64, glibc 2.39 или новее: Ubuntu 24.04, Debian 13, Fedora 40 и новее): скачайте `Aethyros-1.0.0-x86_64.AppImage` со страницы Releases и выполните:
+**Linux** (x86_64, glibc 2.39 или новее: Ubuntu 24.04, Debian 13, Fedora 40 и новее): скачайте `Aethyros-1.1.0-x86_64.AppImage` со страницы Releases и выполните:
 
 ```bash
-chmod +x Aethyros-1.0.0-x86_64.AppImage && ./Aethyros-1.0.0-x86_64.AppImage
+chmod +x Aethyros-1.1.0-x86_64.AppImage && ./Aethyros-1.1.0-x86_64.AppImage
 ```
 
 К каждому релизу приложен файл `SHA256SUMS` для проверки загрузки.
