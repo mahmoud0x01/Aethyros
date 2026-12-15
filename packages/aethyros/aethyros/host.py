@@ -213,6 +213,7 @@ class Host:
         env.update({
             "AETHYROS_ENGINE_CONFIG_CONTENT": json.dumps(engine_config(self.root, self.resources, self.python)),
             "AETHYROS_ENGINE_CLIENT": "desktop",
+            "AETHYROS_ENGINE_EXPERIMENTAL_BACKGROUND_SUBAGENTS": "true",
             "XDG_DATA_HOME": str(folders["data"]), "XDG_CONFIG_HOME": str(folders["config"]),
             "XDG_CACHE_HOME": str(folders["cache"]), "XDG_STATE_HOME": str(folders["state"]),
             "AETHYROS_ENGINE_EXPERIMENTAL_FILEWATCHER": "true",

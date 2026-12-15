@@ -219,6 +219,7 @@ final class LocalSidecar {
         childEnvironment["XDG_CACHE_HOME"] = profile.cache.path(percentEncoded: false)
         childEnvironment["AETHYROS_ENGINE_EXPERIMENTAL_ICON_DISCOVERY"] = "true"
         childEnvironment["AETHYROS_ENGINE_EXPERIMENTAL_FILEWATCHER"] = "true"
+        childEnvironment["AETHYROS_ENGINE_EXPERIMENTAL_BACKGROUND_SUBAGENTS"] = "true"
         childEnvironment["AETHYROS_ENGINE_DISABLE_EMBEDDED_WEB_UI"] = "true"
         childEnvironment["XDG_STATE_HOME"] = state.path(percentEncoded: false)
         childEnvironment["PATH"] = [home.appending(path: ".bun/bin").path(percentEncoded: false), home.appending(path: ".local/bin").path(percentEncoded: false), environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":")
