@@ -102,6 +102,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      - name: Install the managed Python runtime for the Mac package
+        run: uv python install 3.12
       - name: Build and ad-hoc sign Aethyros
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
