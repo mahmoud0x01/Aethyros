@@ -71,10 +71,11 @@
 
     <aside id="panel" class="panel">
       <div class="tabs">
-        <button data-tab="aethyros" class="on">Aethyros</button>
+        <button data-tab="chat" class="on">Aethyros Chat</button>
+        <button data-tab="activity">Activity</button>
         <button data-tab="memory">Memory</button>
       </div>
-      <details id="panel-activity"><summary>Activity</summary><div id="panel-body" class="panel-body"></div></details>
+      <div id="panel-activity" class="panel-body" hidden></div>
       <div id="panel-memory" class="panel-body" hidden></div>
       <div id="supervisor-messages" class="supervisor-messages" aria-live="polite"></div>
       <form id="supervisor-form" class="supervisor-form">

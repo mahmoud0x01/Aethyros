@@ -352,3 +352,26 @@ a { color: var(--signal); }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 1100px) { .app { grid-template-columns: 230px 1fr 0; } .app .panel { display: none; } .app.show-panel { grid-template-columns: 230px 1fr 320px; } .app.show-panel .panel { display: flex; } }
+
+/* Activity tab: the live event feed (progress checks, ripple effects, agents, execution). Cards reuse the panel's chip,
+   card and hairline tokens so they match the Aethyros panel exactly; state only changes the tint. */
+.act-filters { display: flex; gap: 6px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; }
+.act-filters::-webkit-scrollbar { display: none; }
+.act-chip { border: 0; border-radius: 999px; background: var(--chip); color: var(--muted); font: 600 11px/1 inherit; padding: 6px 9px; display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.act-chip span { opacity: .7; font-weight: 500; }
+.act-chip.on { background: var(--gold); color: var(--gold-ink); }
+.act-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 12px; display: grid; align-content: start; gap: 8px; }
+.act-card { border: 1px solid var(--hairline); border-radius: 12px; background: var(--card); padding: 9px 10px; cursor: pointer; }
+.act-card.live { border-color: color-mix(in srgb, var(--gold) 30%, transparent); }
+.act-card.failed { border-color: rgba(229,72,77,.35); }
+.act-top { display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
+.act-glyph { color: var(--gold); width: 14px; text-align: center; }
+.act-top b { font-weight: 600; color: var(--ink); }
+.act-state { margin-left: auto; font-size: 10px; color: var(--faint); }
+.act-card.live .act-state { color: var(--gold); }
+.act-card.failed .act-state { color: var(--alert, #e5484d); }
+.act-desc { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.act-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.act-tag { font: 500 9.5px/1 inherit; color: var(--faint); background: var(--chip); border-radius: 999px; padding: 4px 6px; }
+.act-actions { display: flex; gap: 12px; margin-top: 8px; }
+.act-actions button { border: 0; background: none; color: var(--gold); font: 600 11px/1 inherit; padding: 0; cursor: pointer; }

@@ -32,18 +32,53 @@ BRAIN_AGENT = "aethyros-brain"
 SOLO_AGENT = "aethyros-direct"   # Direct: the worker alone, with Aethyros's base prompt and nothing of the supervision
 
 
+AGENT_TIMEOUT = 20
+CLIENT_ABORT = 499   # the engine's answer while an abandoned request is still loading the folder's state
+
+
+class EngineUnavailable(Exception):
+    """The project's engine could not be reached or its state could not be loaded; the message names the status."""
+
+
+class AgentsNotConfigured(Exception):
+    """The engine answered, but this build does not carry the Aethyros agents (an older app)."""
+
+
 class Sessions:
     def __init__(self, client):
         self.client = client
 
     async def available(self):
-        """Whether the engine has the two agents (older app builds do not)."""
+        """Whether the engine has the Aethyros agents (older app builds do not).
+
+        A project folder's state is loaded on the first request for it, and on a cold machine that can outlast the
+        request timeout. When the abandoned request's load is still pending, the engine answers every later /agent
+        request for that folder with 499 until it restarts, so `AgentConfigError` carries the status rather than a bare
+        False: the caller can recover (dispose the folder instance and load again) instead of blaming the project."""
+        response = None
+        for attempt in (0, 1):
+            try:
+                response = await self.client.get("/agent", timeout=AGENT_TIMEOUT)
+            except (httpx.HTTPError, ValueError) as error:
+                raise EngineUnavailable(type(error).__name__) from error
+            if response.status_code != CLIENT_ABORT:
+                break
+            # The folder's load was abandoned mid-flight: drop that instance's state, then let the next request load it.
+            if attempt == 0:
+                await self.client.post("/instance/dispose", json={}, timeout=10)
+        if response.status_code == CLIENT_ABORT:
+            raise EngineUnavailable("the project's engine state did not load (HTTP 499)")
+        if response.is_error:
+            raise EngineUnavailable(f"GET /agent answered HTTP {response.status_code}")
         try:
-            agents = (await self.client.get("/agent", timeout=5)).raise_for_status().json()
-        except (httpx.HTTPError, ValueError):
-            return False
+            agents = response.json()
+        except ValueError as error:
+            raise EngineUnavailable("the engine's agent list was not JSON") from error
         names = {a.get("name") for a in agents}
-        return WORKER_AGENT in names and BRAIN_AGENT in names and SOLO_AGENT in names
+        missing = {WORKER_AGENT, BRAIN_AGENT, SOLO_AGENT} - names
+        if missing:
+            raise AgentsNotConfigured(", ".join(sorted(missing)))
+        return True
 
     async def create(self, title, parent=None):
         body = {"title": title, **({"parentID": parent} if parent else {})}

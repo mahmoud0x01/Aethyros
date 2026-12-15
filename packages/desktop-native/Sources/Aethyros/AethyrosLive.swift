@@ -13,6 +13,8 @@ struct DuoLive: Equatable {
         let title: String
         let prompt: String
         let status: String
+        /// When the worker handed the task over (duo.delegate carries the engine's start), for the dock's duration.
+        var started: Date?
     }
     var delegates: [Delegate] = []
     struct Thought: Equatable {
@@ -38,6 +40,9 @@ struct DuoLive: Equatable {
         /// A permission this call asked for: its request id, and the answer once given (once, always, reject).
         var permission: String?
         var allowed: String?
+        /// When the trace first saw the call and when it settled, for the Activity feed's timestamps.
+        var started: Date?
+        var ended: Date?
         var asking: Bool { permission != nil && allowed == nil }
         var running: Bool { status == "running" || status == "pending" }
         var failed: Bool { status == "error" || (exit.map { $0 != 0 } ?? false) }
@@ -60,6 +65,8 @@ struct DuoLive: Equatable {
         /// duo-v4: the memories this interjection used, and whether it handed remembered context to the worker.
         var memories: [Int] = []
         var handed = false
+        /// When Aethyros stepped in, for the Activity feed.
+        var at: Date? = nil
     }
 
     struct Consult: Equatable, Identifiable {
@@ -78,7 +85,7 @@ struct DuoLive: Equatable {
         var running: Bool { outcome == nil }
     }
 
-    struct Held: Equatable, Identifiable { let id: Int; var lens: String; var reason: String; var finding: String }
+    struct Held: Equatable, Identifiable { let id: Int; var lens: String; var reason: String; var finding: String; var at: Date? }
 
     /// A model call that failed (duo.error), as the chat shows it.
     struct Failure: Equatable {
@@ -88,6 +95,8 @@ struct DuoLive: Equatable {
         var retrying = false
         var retryable = false
         var lens = ""
+        /// When the failure was recorded, for the Activity feed.
+        var at: Date? = nil
     }
 
     /// The engine retrying a provider call on its own (duo.retrying).
@@ -281,18 +290,24 @@ struct DuoLive: Equatable {
             if drafts[pid] == nil { drafted[pid] = items.count; items.append(.draft(pid)) }
             drafts[pid, default: ""] += s("delta")
         case "duo.delegate":
-            let delegate = Delegate(id: s("id"), session: s("session"), role: s("role"), title: s("title"), prompt: s("prompt"), status: s("status"))
-            if let index = delegates.firstIndex(where: { $0.id == delegate.id }) { delegates[index] = delegate }
-            else { delegates.append(delegate) }
+            var delegate = Delegate(id: s("id"), session: s("session"), role: s("role"), title: s("title"), prompt: s("prompt"), status: s("status"))
+            // The engine's own start (epoch ms), else when this trace first saw the delegation.
+            delegate.started = d["started"]?.number.map { Date(timeIntervalSince1970: $0 / 1000) } ?? at
+            if let index = delegates.firstIndex(where: { $0.id == delegate.id }) {
+                if delegate.started == nil { delegate.started = delegates[index].started }
+                delegates[index] = delegate
+            } else { delegates.append(delegate) }
         case "duo.y.tool":
             // The plan and questions have their own cards; their tool calls add nothing in the chat.
             if ["todowrite", "todoread", "question"].contains(s("tool").lowercased()) { return }
             let pid = d["pid"]?.string ?? "seq\(n)"
             let fresh = tools[pid] == nil
             var tool = tools[pid] ?? Tool(id: pid)
+            if tool.started == nil { tool.started = at }
             tool.tool = s("tool")
             tool.kind = d["kind"]?.string ?? Self.kind(of: tool.tool)
             tool.status = s("status").isEmpty ? "completed" : s("status")
+            if !tool.running { tool.ended = at }
             tool.title = s("title").isEmpty ? s("target") : s("title")
             tool.path = d["path"]?.string ?? ""; tool.command = d["command"]?.string ?? ""
             tool.query = d["query"]?.string ?? ""; tool.url = d["url"]?.string ?? ""
@@ -330,7 +345,7 @@ struct DuoLive: Equatable {
         case "duo.stepped_in":
             let step = Step(consult: d["consult"]?.int, lens: s("lens"), action: s("action"), message: s("message"),
                             reason: s("reason"), cause: s("cause"), evidence: d["evidence"]?.array.compactMap(\.string) ?? [],
-                            memories: d["memories"]?.array.compactMap(\.int) ?? [], handed: d["handed"]?.bool ?? false)
+                            memories: d["memories"]?.array.compactMap(\.int) ?? [], handed: d["handed"]?.bool ?? false, at: at)
             stepped.append(step)
             if !step.memories.isEmpty, let key = recalls.keys.sorted().last(where: { !Set(recalls[$0]!.found).isDisjoint(with: step.memories) }) {
                 recalls[key]?.handed += step.memories
@@ -380,7 +395,7 @@ struct DuoLive: Equatable {
             order.append(c)
             if d["seconds"] != nil { waiting = max(0, waiting - 1) }
         case "duo.triaged":
-            triaged.append(Held(id: n, lens: s("tool"), reason: s("reason"), finding: s("signature")))
+            triaged.append(Held(id: n, lens: s("tool"), reason: s("reason"), finding: s("signature"), at: at))
         case "duo.queued":
             waiting = d["waiting"]?.int ?? waiting + 1
             slots = d["limit"]?.int ?? slots
@@ -416,7 +431,7 @@ struct DuoLive: Equatable {
         case "duo.held":
             if s("lens") == "recall", let key = recalls.keys.sorted().last(where: { !recalls[$0]!.found.isEmpty }) { recalls[key]?.dismissed = true }
             let finding = order.reversed().compactMap { consults[$0] }.first { $0.lens == s("lens") }?.finding ?? ""
-            held.append(Held(id: n, lens: s("lens"), reason: s("reason"), finding: finding))
+            held.append(Held(id: n, lens: s("lens"), reason: s("reason"), finding: finding, at: at))
         case "duo.resolved":
             resolved += 1
         case "duo.pattern.hit":
@@ -446,6 +461,7 @@ struct DuoLive: Equatable {
                                   provider: s("provider"), model: s("model"), status: d["status"]?.int,
                                   retrying: d["retrying"]?.bool ?? false, retryable: d["retryable"]?.bool ?? false, lens: s("lens"))
             if failure.title.isEmpty { failure.title = "The model call failed" }
+            failure.at = at
             failures[n] = failure
             if failure.who == "worker" { items.append(.failure(n)) }
         case "duo.retrying":
@@ -1067,7 +1083,8 @@ struct Shimmer: ViewModifier {
     func body(content: Content) -> some View {
         if !active { content } else {
             content.overlay {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                // 20 fps, not 30: the sweep is a soft highlight, and every extra frame re-renders the whole text it masks.
+                TimelineView(.animation(minimumInterval: 1 / 20)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
                     GeometryReader { geo in
                         LinearGradient(colors: [color.opacity(0), color.opacity(0.9), color.opacity(0)], startPoint: .leading, endPoint: .trailing)
@@ -1075,6 +1092,8 @@ struct Shimmer: ViewModifier {
                             .offset(x: -geo.size.width * 0.45 + (geo.size.width * 1.45) * t)
                     }
                 }
+                // The sweep is a plain gradient over text: one flattened layer instead of a per-frame mask pass.
+                .drawingGroup()
                 .mask(content)
                 .allowsHitTesting(false)
             }
@@ -1409,7 +1428,9 @@ struct RunSweep: View {
     let reduced: Bool
     var body: some View {
         if reduced { color.opacity(0.05) } else {
-            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+            // 20 fps: a soft sweep on a card whose contents barely change, so halving the frames halves the GPU work
+            // without a visible difference on a slow (or software-rendered) display.
+            TimelineView(.animation(minimumInterval: 1 / 20)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
                 GeometryReader { geo in
                     LinearGradient(colors: [color.opacity(0), color.opacity(0.13), color.opacity(0)], startPoint: .leading, endPoint: .trailing)
@@ -1417,6 +1438,7 @@ struct RunSweep: View {
                         .offset(x: -geo.size.width * 0.4 + geo.size.width * 1.4 * t)
                 }
             }
+            .drawingGroup()
             .allowsHitTesting(false)
         }
     }

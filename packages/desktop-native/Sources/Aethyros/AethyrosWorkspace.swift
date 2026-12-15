@@ -11,9 +11,10 @@ struct AethyrosWorkspace: View {
     @State private var model = AethyrosModel()
     @State private var text = ""
     @State private var options = ChatOptions()
-    @State private var inspector = InspectorTab.aethyros
+    @State private var inspector = InspectorTab.chat
     @State private var inspectorShown = true
-    @State private var activityShown = false
+    /// The Activity tab's own scroll and filter state survives switching tabs; it lives in the feed view, not here.
+    @State private var activityAsk = ""
     @State private var supervisorDraft = ""
     @State private var sendingSupervisor = false
     @State private var focusedDelegate: (task: String, delegate: String)?
@@ -34,7 +35,9 @@ struct AethyrosWorkspace: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Namespace private var glass
 
-    enum InspectorTab: String, CaseIterable { case aethyros = "Aethyros", memory = "Memory" }
+    /// The right sidebar's tabs. Activity is an event feed; Aethyros Chat is a conversation with the supervisor; Memory
+    /// is the store. Each keeps its own state, so switching never loses where you were.
+    enum InspectorTab: String, CaseIterable { case chat = "Chat", activity = "Activity", memory = "Memory" }
     private var p: AethyrosPalette { AethyrosPalette(dark: dark, accent: accent) }
     private let sideWidth: CGFloat = 250
     private let inspectorWidth: CGFloat = 340
@@ -45,6 +48,12 @@ struct AethyrosWorkspace: View {
     private var outputRevision: String {
         guard let ref = model.activeChat?.shown.last else { return "" }
         return "\(ref.id)|\(model.duoLive[ref.id]?.seq ?? 0)|\(model.turns[ref.id]?.status ?? "")"
+    }
+    /// The open chat's last turn, when the worker delegated any of it to subagents: what the dock under the composer
+    /// shows. Read from the turn's own trace, so it survives reopening the chat while the work runs.
+    private var liveDelegates: (task: String, delegates: [DuoLive.Delegate])? {
+        guard let id = workerOutput, let live = model.duoLive[id], !live.delegates.isEmpty else { return nil }
+        return (id, live.delegates)
     }
 
     var body: some View {
@@ -93,10 +102,22 @@ struct AethyrosWorkspace: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.trailing, (showInspector ? inspectorWidth : 0) + 32).padding(.bottom, 20)
                     } else {
-                        AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
-                                     focus: dockFocus)
-                            .matchedGeometryEffect(id: "composer", in: glass).padding(.bottom, 18)
-                            .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
+                        VStack(spacing: 8) {
+                            AethyrosDock(model: model, store: store, palette: p, text: $text, options: $options, width: dockWidth, wide: dockWide,
+                                         focus: dockFocus)
+                                .matchedGeometryEffect(id: "composer", in: glass)
+                            if let live = liveDelegates {
+                                AethyrosSubagentDock(delegates: live.delegates, palette: p, reduced: reduced) { id, session in
+                                    withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (live.task, id) }
+                                    _ = session
+                                }
+                                .frame(width: dockWidth)
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            }
+                        }
+                        .padding(.bottom, 18)
+                        .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
+                        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: liveDelegates?.delegates.count)
                     }
                 }
                 header(width: w).frame(maxHeight: .infinity, alignment: .top)
@@ -426,11 +447,16 @@ struct AethyrosWorkspace: View {
                 .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: model.activeChat?.rewind)
             }
             .scrollIndicators(.never)
-            .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating }
+            .onScrollPhaseChange { _, phase in
+                userScrolling = phase == .interacting || phase == .decelerating
+                // Leaving the bottom is the user taking over: stop following until the chat is back at the end.
+                if userScrolling { followOutput = false }
+            }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY <= 56
             } action: { _, nearBottom in
-                if userScrolling || nearBottom { followOutput = nearBottom }
+                // Only a real return to the end resumes following, so streaming output never yanks a reader back.
+                if nearBottom { followOutput = true }
             }
             .overlay(alignment: .trailing) {
                 if let chat = model.activeChat, chat.shown.filter({ $0.address != "aethyros" }).count > 1 {
@@ -442,8 +468,10 @@ struct AethyrosWorkspace: View {
                     .transition(.opacity)
                 }
             }
-            .onChange(of: model.activeChat?.shown.count) { _, _ in withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo("bottom", anchor: .bottom) } }
-            .onChange(of: model.activeChatID) { _, _ in inView = []; reader.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: model.activeChat?.shown.count) { _, _ in
+                if followOutput { withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo("bottom", anchor: .bottom) } }
+            }
+            .onChange(of: model.activeChatID) { _, _ in inView = []; followOutput = true; reader.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: outputRevision) { _, _ in
                 if followOutput && !userScrolling { reader.scrollTo("bottom", anchor: .bottom) }
             }
@@ -571,7 +599,7 @@ struct AethyrosWorkspace: View {
                 if let turn { statusChip(turn) }
             }
             .contentShape(Rectangle())
-            .onTapGesture { model.select(id); inspector = .aethyros; inspectorShown = true }
+            .onTapGesture { model.select(id); inspector = .chat; inspectorShown = true }
             ForEach(live.delegates) { delegate in
                 AethyrosDelegateCard(delegate: delegate, palette: p, reduced: reduced) {
                     withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (id, delegate.id) }
@@ -663,14 +691,12 @@ struct AethyrosWorkspace: View {
                 }
             }
             .padding(4).background(Capsule().fill(p.chip.opacity(0.7)))
-            if inspector == .memory {
+            switch inspector {
+            case .memory:
                 ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
-            } else {
-                if model.selectedID != nil {
-                    DisclosureGroup("Activity", isExpanded: $activityShown) {
-                        ScrollView { aethyrosInspector }.scrollIndicators(.never).frame(maxHeight: 224)
-                    }.font(AethyrosFont.font(12.5, .medium)).foregroundStyle(p.muted)
-                }
+            case .activity:
+                activityTab
+            case .chat:
                 supervisorChat
             }
         }
@@ -680,6 +706,40 @@ struct AethyrosWorkspace: View {
                 .aethyrosGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), dark: dark)
         }
         .padding(.trailing, 12).padding(.bottom, 12).padding(.top, 4)
+    }
+
+    /// The Activity tab: the open turn's event feed and a composer to ask Aethyros about it. The feed is rebuilt from
+    /// the trace every render (it is cheap and always current); the tab keeps its own filter and expansion state.
+    private var activityTab: some View {
+        let id = model.selectedID ?? model.activeChat?.shown.last(where: { $0.strategy == "duo" })?.id
+        let live = id.flatMap { model.duoLive[$0] } ?? DuoLive()
+        return VStack(alignment: .leading, spacing: 9) {
+            AethyrosActivityFeed(live: live,
+                                 running: id.map { ref in model.turns[ref].map { !$0.terminal } ?? false } ?? false,
+                                 palette: p, reduced: reduced,
+                                 ask: { question in
+                                     activityAsk = question
+                                     Task { await sendSupervisorText(question) }
+                                 },
+                                 openDelegate: { key in
+                                     if let id, let delegate = live.delegates.first(where: { $0.id == key }) {
+                                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (id, delegate.id) }
+                                     }
+                                 })
+                .frame(maxHeight: .infinity)
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Ask about the activity", text: $activityAsk, axis: .vertical)
+                    .textFieldStyle(.plain).lineLimit(1...4).font(AethyrosFont.font(13))
+                Button { let draft = activityAsk; Task { await sendSupervisorText(draft); if activityAsk == draft { activityAsk = "" } } } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26).background(Circle().fill(p.gold)).foregroundStyle(p.goldInk)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Ask Aethyros about the activity")
+                .disabled(activityAsk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sendingSupervisor)
+            }
+            .padding(8).background(RoundedRectangle(cornerRadius: 12).fill(p.card))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.hairline))
+        }
     }
 
     private var supervisorChat: some View {
@@ -736,12 +796,17 @@ struct AethyrosWorkspace: View {
 
     private func sendSupervisor() async {
         let draft = supervisorDraft
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !sendingSupervisor else { return }
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if await sendSupervisorText(draft), supervisorDraft == draft { supervisorDraft = "" }
+    }
+
+    /// Sends a message to Aethyros, from either supervisor composer (the chat, or an Activity card's "Ask"). One path,
+    /// one guard, so both wait the same way while Aethyros is replying.
+    private func sendSupervisorText(_ text: String) async -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !sendingSupervisor else { return false }
         sendingSupervisor = true
         defer { sendingSupervisor = false }
-        if await model.send(store, text: draft, options: options, supervisor: true), supervisorDraft == draft {
-            supervisorDraft = ""
-        }
+        return await model.send(store, text: text, options: options, supervisor: true)
     }
 
     /// The message before `id`, when Aethyros was still learning from it as `id` started.

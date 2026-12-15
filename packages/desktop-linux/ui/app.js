@@ -37,7 +37,7 @@ const host = (path, options) => call(`/host/${path}`, options);
 
 const S = {
   prefs: {}, chats: [], active: null, turns: {}, providers: [], connected: [], models: [], health: null, info: null,
-  attachments: [], panelTab: "aethyros", open: new Set(), closed: new Set(), askState: {}, memory: null, sending: false,
+  attachments: [], panelTab: "chat", activityFilter: null, activityOpen: new Set(), open: new Set(), closed: new Set(), askState: {}, memory: null, sending: false,
   draftProject: null, projectFolder: null, sendingSupervisor: false,
   following: true, delegateFocus: null, composerTurn: null,
 };
@@ -697,12 +697,13 @@ function consultHTML(c, running) {
 function renderPanel() {
   const body = $("#panel-body");
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.panelTab));
-  const memory = S.panelTab === "memory";
-  $("#panel-memory").hidden = !memory;
-  $("#panel-activity").hidden = memory;
-  $("#supervisor-messages").hidden = memory;
-  $("#supervisor-form").hidden = memory;
-  if (memory) return renderMemory($("#panel-memory"));
+  const tab = S.panelTab;
+  $("#panel-memory").hidden = tab !== "memory";
+  $("#panel-activity").hidden = tab !== "activity";
+  $("#supervisor-messages").hidden = tab !== "chat";
+  $("#supervisor-form").hidden = tab !== "chat";
+  if (tab === "memory") return renderMemory($("#panel-memory"));
+  if (tab === "activity") return renderActivity($("#panel-body"));
   renderSupervisor();
   const ref = lastTurn();
   if (!ref) { body.innerHTML = ""; body._html = null; return; }
@@ -731,6 +732,81 @@ function renderPanel() {
   if (finished.length) html.push(`<div class="section"><h5>Checks <span>${finished.length}</span></h5>${finished.slice(-8).reverse().map((c) => consultHTML(c, false)).join("")}</div>`);
   const out = html.join("");
   if (body._html !== out) { body.innerHTML = out; body._html = out; }
+}
+
+// The Activity tab: a live event feed of the open turn, read from the same trace the chat and panel read (no mock).
+// Four kinds, each a compact expandable card: progress checks, ripple effects (files changed / background work),
+// agent events (subagents), and execution events (tool calls, Aethyros's decisions, errors).
+function activityEvents(live) {
+  const out = [];
+  const running = live.active;
+  for (const c of [...live.active, ...live.finished]) {
+    if (c.lens !== "progress" && c.lens !== "stuck") continue;
+    out.push({ id: `consult-${c.id}`, kind: "progress", glyph: "◷", label: c.lens === "stuck" ? "Loop check" : "Progress check",
+      detail: c.reason || lensName(c.lens), chips: [c.priority ? `${c.priority} priority` : null, c.background ? "background" : null].filter(Boolean),
+      state: !c.outcome ? "live" : c.outcome === "none" ? "skipped" : "done" });
+  }
+  for (const path of live.files) {
+    const st = live.fileStats[path];
+    out.push({ id: `file-${path}`, kind: "ripple", glyph: "✣", label: "Ripple effects",
+      detail: `${path.split("/").pop()} · +${st.added} −${st.removed}, ${st.edits} edit${st.edits === 1 ? "" : "s"}`,
+      chips: [st.edits > 1 ? `${st.edits} edits` : "1 edit", live.stepped.some((s) => s.handed) ? "background" : null].filter(Boolean), state: "done" });
+  }
+  for (const child of Object.values(live.delegates)) {
+    const state = child.status === "running" ? "live" : child.status === "error" ? "failed" : "done";
+    out.push({ id: `agent-${child.id}`, kind: "agent", delegate: child.id, glyph: state === "live" ? "◇" : state === "failed" ? "!" : "✓",
+      label: `${child.role} ${state === "live" ? "running" : state === "failed" ? "failed" : "finished"}`, detail: child.title, chips: ["subagent"], state });
+  }
+  for (const pid of Object.keys(live.tools).sort()) {
+    const t = live.tools[pid];
+    if (!t || t.kind === "read" || t.kind === "search") continue;
+    const failed = t.status === "error" || (t.exit && t.exit !== 0);
+    out.push({ id: `tool-${pid}`, kind: "execution", glyph: failed ? "!" : "▸", label: failed ? `${t.tool} failed` : (t.tool || "Tool call"),
+      detail: t.command || t.path || t.query || t.url || t.title || "", chips: [t.kind], state: failed ? "failed" : t.status === "running" ? "live" : "done" });
+  }
+  for (const [i, st] of live.stepped.entries()) {
+    out.push({ id: `step-${i}`, kind: "execution", glyph: "▸", label: st.action === "instruct" ? "Aethyros stepped in" : st.action === "block" ? "Aethyros held the answer" : "Aethyros noted",
+      detail: st.message || st.reason, chips: [lensName(st.lens)], state: "done" });
+  }
+  return out.reverse();
+}
+
+function renderActivity(body) {
+  const ref = lastTurn();
+  if (!ref) { if (body._html !== '<p class="hint">Nothing has run yet.</p>') { body.innerHTML = '<p class="hint">Nothing has run yet.</p>'; body._html = body.innerHTML; } return; }
+  const live = turnState(ref.id).live;
+  let events = activityEvents(live);
+  const kinds = [["progress", "Progress"], ["ripple", "Ripples"], ["agent", "Agents"], ["execution", "Execution"]];
+  const all = events.length;
+  if (S.activityFilter) events = events.filter((e) => e.kind === S.activityFilter);
+  const chipHtml = [["", "All", all], ...kinds.map(([k, l]) => [k, l, activityEvents(live).filter((e) => e.kind === k).length])].map(([k, label, n]) =>
+    `<button class="act-chip${(S.activityFilter || "") === k ? " on" : ""}" data-act-filter="${k}">${label}<span>${n}</span></button>`).join("");
+  const cards = events.map((e) => {
+    const open = S.activityOpen.has(e.id);
+    const chips = e.chips.map((c) => `<span class="act-tag">${esc(c)}</span>`).join("");
+    return `<article class="act-card ${e.state}" data-act-card="${esc(e.id)}">
+      <div class="act-top"><span class="act-glyph">${e.glyph}</span><b>${esc(e.label)}</b><span class="act-state">${e.state === "live" ? "● live" : e.state === "failed" ? "failed" : ""}</span></div>
+      <p class="act-desc">${esc(e.detail)}</p>
+      ${chips ? `<div class="act-tags">${chips}</div>` : ""}
+      ${open ? `<div class="act-actions">${e.delegate ? `<button data-open-delegate="${esc(e.delegate)}" data-turn="${esc(ref.id)}">Open session</button>` : ""}<button data-act-ask="${esc(e.label)} — ${esc(e.detail.slice(0, 200))}">Ask Aethyros</button></div>` : ""}
+    </article>`;
+  }).join("") || '<p class="hint">Nothing in this category yet.</p>';
+  const html = `<div class="act-filters">${chipHtml}</div><div class="act-list">${cards}</div>`;
+  if (body._html !== html) {
+    body.innerHTML = html; body._html = html;
+    body.querySelectorAll("[data-act-filter]").forEach((b) => (b.onclick = () => { S.activityFilter = b.dataset.actFilter || null; body._html = null; renderPanel(); }));
+    body.querySelectorAll("[data-act-card]").forEach((c) => (c.onclick = (ev) => {
+      if (ev.target.closest("[data-act-ask]") || ev.target.closest("[data-open-delegate]")) return;
+      const id = c.dataset.actCard; if (S.activityOpen.has(id)) S.activityOpen.delete(id); else S.activityOpen.add(id);
+      body._html = null; renderPanel();
+    }));
+    body.querySelectorAll("[data-act-ask]").forEach((b) => (b.onclick = (ev) => {
+      ev.stopPropagation(); S.panelTab = "chat"; $("#supervisor-input").value = "About this activity: " + b.dataset.actAsk; renderPanel(); $("#supervisor-input").focus();
+    }));
+    body.querySelectorAll("[data-open-delegate]").forEach((b) => (b.onclick = (ev) => {
+      ev.stopPropagation(); setDelegateFocus({ turn: b.dataset.turn, id: b.dataset.openDelegate });
+    }));
+  }
 }
 
 function supervisorMessages() {

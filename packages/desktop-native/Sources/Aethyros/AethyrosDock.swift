@@ -116,10 +116,12 @@ struct AethyrosDock: View {
         }
         .overlay(alignment: .top) {
             if let plan {
+                // Above the composer, not on it: the bar is 32 pt and floats 8 pt clear of the dock's top edge, so it
+                // never covers the field, the mode bar or the send button.
                 PlanPill(plan: plan, reviews: model.liveDuo.flatMap { model.duoLive[$0]?.planReviews } ?? 0,
                          revised: model.liveDuo.flatMap { model.duoLive[$0]?.planRevised } ?? false, palette: palette, reduced: reduced,
                          width: target - radius * 2)
-                    .alignmentGuide(.top) { $0[.bottom] + 8 }
+                    .offset(y: -44)
                     .transition(.opacity.combined(with: .offset(y: 8)))
             }
         }

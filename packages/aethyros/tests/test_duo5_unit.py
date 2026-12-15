@@ -346,3 +346,55 @@ def test_a_permission_request_names_the_call_it_belongs_to():
         REGISTRY["t5"].answer_permission("per_1", "once")
     _, _, notes = run(engine, during=allow, objective="List it.")
     assert next(d for k, d in notes if k == "duo.permission")["call"] == "call_7"
+
+
+def test_a_project_folder_whose_state_was_abandoned_recovers_its_agents():
+    """A project folder's engine state loads on first contact. On a cold machine the load outlasts the request timeout
+    and the engine answers 499 until that folder's instance is dropped; that used to read as "no agents", and every
+    project chat then failed with "could not open this project" while the same model worked in a no-project chat."""
+    import httpx
+    calls = []
+    agents = [{"name": name} for name in (S.WORKER_AGENT, S.BRAIN_AGENT, S.SOLO_AGENT)]
+
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.url.path == "/instance/dispose":
+            return httpx.Response(200, json=True)
+        status = 499 if calls.count(("GET", "/agent")) == 1 else 200
+        return httpx.Response(status, json=agents if status == 200 else {"message": "client closed request"})
+
+    async def main():
+        sessions = S.Sessions(httpx.AsyncClient(base_url="http://engine", transport=httpx.MockTransport(handler)))
+        assert await sessions.available() is True
+        return sessions
+    asyncio.run(main())
+    assert ("POST", "/instance/dispose") in calls
+
+
+def test_a_project_folder_without_the_agents_is_not_an_engine_failure():
+    """An older app build answers /agent but without Aethyros's agents: that is a configuration gap the plain path
+    handles, not a reason to fail the turn."""
+    import httpx
+
+    def handler(request):
+        return httpx.Response(200, json=[{"name": "coder"}])
+
+    async def main():
+        sessions = S.Sessions(httpx.AsyncClient(base_url="http://engine", transport=httpx.MockTransport(handler)))
+        with pytest.raises(S.AgentsNotConfigured):
+            await sessions.available()
+    asyncio.run(main())
+
+
+def test_an_unreachable_project_engine_names_its_reason():
+    """A dead engine raises a typed error with the status, so the chat says why rather than blaming the folder."""
+    import httpx
+
+    def handler(request):
+        return httpx.Response(502, json={"message": "bad gateway"})
+
+    async def main():
+        sessions = S.Sessions(httpx.AsyncClient(base_url="http://engine", transport=httpx.MockTransport(handler)))
+        with pytest.raises(S.EngineUnavailable, match="502"):
+            await sessions.available()
+    asyncio.run(main())

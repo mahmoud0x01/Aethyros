@@ -23,7 +23,7 @@ from .contracts import BACKED, Answer, Model, Source, Task
 from . import access, adaptive, cascade, duo2, evaluation, knowledge, memory, observe, policy, recompute, retrieval, strategy, worker
 from .control import REGISTRY
 from .patterns import PatternMemory
-from .sessions import Sessions, context_used, parts, tool_card, turn_start
+from .sessions import AgentsNotConfigured, EngineUnavailable, Sessions, context_used, parts, tool_card, turn_start
 from .engine import EngineCheckError, InvalidOutput, Limit, PreDispatchConnectionError, ProviderFailure, make_engine
 from .operations import METHODS, InsufficientInput, check_inputs, execute, validate_result
 from .storage import Store, TERMINAL
@@ -506,7 +506,21 @@ def app(*, engine_transport=None, retrieval_transport=None, retrieval_resolve=No
                         )
                     return
                 sessions = Sessions(engine_for(task.project).client)
-                if task.strategy == "duo" and engine.kind == "fork" and await sessions.available():
+                # A project folder's engine state loads on first contact; a cold load can outlast the request timeout and
+                # leave the folder answering 499 until its instance is dropped. `available()` disposes and retries, and
+                # raises with the reason, so a slow project is never reported as unopenable (it used to fall through to
+                # the non-duo branch below, which fails every project chat with "could not open this project").
+                agents_ready = False
+                if task.strategy == "duo" and engine.kind == "fork":
+                    try:
+                        agents_ready = await sessions.available()
+                    except AgentsNotConfigured:
+                        agents_ready = False     # an older app build: the plain duo path below handles it
+                    except EngineUnavailable as error:
+                        update = partial(store.update, id)
+                        update("FAILED", {"reason": "The engine did not answer for this project: " + str(error)[:300]})
+                        return
+                if task.strategy == "duo" and engine.kind == "fork" and agents_ready:
                     update = partial(store.update, id)
                     # duo-v2: worker and brain as real engine sessions with the full toolset.
                     if task.session:

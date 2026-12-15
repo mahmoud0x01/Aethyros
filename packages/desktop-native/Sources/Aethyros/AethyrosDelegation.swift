@@ -122,3 +122,109 @@ struct AethyrosDelegateFocus: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(palette.card))
     }
 }
+
+/// The subagent dock under the main composer: a compact strip of the worker's running and finished subagents, with
+/// their state, how long they have run, and a way into each one's log. It never covers the composer (it sits below it)
+/// and folds away when nothing is delegated. Everything shown is read from the turn's `duo.delegate` trace.
+struct AethyrosSubagentDock: View {
+    let delegates: [DuoLive.Delegate]
+    let palette: AethyrosPalette
+    let reduced: Bool
+    /// The turn the delegates belong to, and a way into one's full session.
+    let open: (String, String) -> Void
+    @State private var expanded = true
+    private var p: AethyrosPalette { palette }
+    private var running: Int { delegates.filter { $0.status == "running" }.count }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if expanded && !delegates.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(delegates) { delegate in cell(delegate) }
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+                }
+                .scrollIndicators(.never)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.card.opacity(p.dark ? 0.55 : 0.8))
+                .aethyrosGlass(RoundedRectangle(cornerRadius: 18, style: .continuous), dark: p.dark)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(p.gold.opacity(0.18), lineWidth: 1))
+        .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: expanded)
+        .animation(AethyrosMotion.or(AethyrosMotion.rowIn, reduced: reduced), value: delegates.map(\.id))
+    }
+
+    private var header: some View {
+        Button { withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { expanded.toggle() } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "person.2").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(p.signal)
+                Text("SUBAGENTS").font(AethyrosFont.font(10.5, .semibold)).tracking(1.2).foregroundStyle(p.gold)
+                if running > 0 {
+                    HStack(spacing: 5) {
+                        PulseDot(color: p.gold, reduced: reduced)
+                        Text("\(running) running").font(AethyrosFont.font(10.5, .medium)).foregroundStyle(p.muted)
+                    }
+                } else {
+                    Text(delegates.isEmpty ? "none" : "\(delegates.count) finished").font(AethyrosFont.font(10.5)).foregroundStyle(p.faint)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 9, weight: .bold)).foregroundStyle(p.faint)
+            }
+            .padding(.horizontal, 14).frame(height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Subagents: \(running) running")
+    }
+
+    private func cell(_ delegate: DuoLive.Delegate) -> some View {
+        let live = delegate.status == "running"
+        let tint: Color = delegate.status == "error" ? p.alert : live ? p.gold : p.muted
+        return Button { open(delegate.id, delegate.session) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Image(systemName: Self.symbol(delegate.role)).font(.system(size: 10, weight: .medium)).foregroundStyle(p.signal)
+                    Text(delegate.role.replacingOccurrences(of: "-", with: " ").capitalized)
+                        .font(AethyrosFont.font(11.5, .semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let started = delegate.started, live {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(DuoLive.Thought.span(max(0, Int(context.date.timeIntervalSince(started)))))
+                                .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(p.faint).monospacedDigit()
+                        }
+                    }
+                }
+                Text(delegate.title).font(AethyrosFont.font(11)).foregroundStyle(p.muted).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 5) {
+                    StatusDot(color: tint, live: live, reduced: reduced)
+                    Text(live ? "Working" : delegate.status == "error" ? "Failed" : "Finished")
+                        .font(AethyrosFont.font(10)).foregroundStyle(tint)
+                    Spacer(minLength: 2)
+                    Text("Logs").font(AethyrosFont.font(10, .medium)).foregroundStyle(p.signal)
+                    Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold)).foregroundStyle(p.signal)
+                }
+            }
+            .padding(9).frame(width: 168, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.card.opacity(p.dark ? 0.6 : 0.9)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(live ? p.gold.opacity(0.3) : p.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(delegate.title)
+        .transition(.aethyrosRow(reduced: reduced))
+    }
+
+    static func symbol(_ role: String) -> String {
+        switch role.lowercased() {
+        case "researcher": return "magnifyingglass"
+        case "implementer": return "hammer"
+        case "evaluator", "reviewer": return "checkmark.seal"
+        default: return "person.crop.circle"
+        }
+    }
+}
