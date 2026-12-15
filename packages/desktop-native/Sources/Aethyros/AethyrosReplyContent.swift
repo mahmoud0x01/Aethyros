@@ -13,10 +13,8 @@ struct AethyrosReplyContent: View {
 
     var body: some View {
         let document = ReplyDocument.parse(source)
-        GlassEffectContainer(spacing: 0) {
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(document.blocks) { block in blockView(block) }
-            }
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(document.blocks) { block in blockView(block) }
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,15 +70,24 @@ struct AethyrosReplyContent: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// One tinted lens behind the artifact. The text, axes, and node labels stay on the foreground layer.
+    /// Keep a glass-style rim without a refractive layer that can intercept or blur the foreground.
     @ViewBuilder private var frameSurface: some View {
         let shape = frameShape
         if reduceTransparency {
             shape.fill(Color(hex: palette.dark ? 0x1B3543 : 0xE0EFF3))
                 .overlay(shape.strokeBorder(frameTint))
         } else {
-            shape.fill(frameTint.opacity(palette.dark ? 0.39 : 0.49))
-                .aethyrosGlass(shape, tint: frameTint.opacity(palette.dark ? 0.20 : 0.22), dark: palette.dark)
+            shape.fill(LinearGradient(
+                colors: [frameTint.opacity(palette.dark ? 0.62 : 0.72), frameTint.opacity(palette.dark ? 0.29 : 0.31)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ))
+            .overlay {
+                shape.strokeBorder(LinearGradient(
+                    colors: [.white.opacity(palette.dark ? 0.26 : 0.9),
+                             frameTint.opacity(palette.dark ? 0.48 : 0.8), palette.hairline],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ), lineWidth: 1)
+            }
         }
     }
 
