@@ -13,7 +13,6 @@ struct AethyrosWorkspace: View {
     @State private var options = ChatOptions()
     @State private var inspector = InspectorTab.chat
     @State private var inspectorShown = true
-    @State private var activityOpened = false
     /// The Activity tab's own scroll and filter state survives switching tabs; it lives in the feed view, not here.
     @State private var activityAsk = ""
     @State private var supervisorDraft = ""
@@ -22,7 +21,9 @@ struct AethyrosWorkspace: View {
     @State private var followOutput = true
     @State private var userScrolling = false
     @State private var historyAnchor: String?
-    @State private var composerHeight: CGFloat = 142
+    /// Room the floating composer takes at the bottom of the window. Fixed: measuring the composer and feeding the
+    /// value back into layout made the two chase each other every frame (the ~100% CPU spin).
+    private var composerInset: CGFloat { 142 }
     @State private var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "aethyros.collapsedProjects") ?? [])
     @State private var picking = false
     @State private var statusShown = false
@@ -69,14 +70,14 @@ struct AethyrosWorkspace: View {
                         if let focus = focusedDelegate, let delegate = model.duoLive[focus.task]?.delegates.first(where: { $0.id == focus.delegate }) {
                             AethyrosDelegateFocus(task: focus.task, delegate: delegate, store: store, palette: p) {
                                 withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = nil }
-                            }.padding(.bottom, composerHeight)
+                            }.padding(.bottom, composerInset)
                         } else { conversation }
                     }.frame(maxWidth: .infinity)
                     if showInspector { inspectorPanel.frame(width: inspectorWidth).transition(.move(edge: .trailing).combined(with: .opacity)) }
                 }
                 .padding(.top, 40)
                 if !docked && inspectorShown && model.activeChat != nil && focusedDelegate == nil {
-                    inspectorPanel.frame(width: inspectorWidth).padding(.top, 40).padding(.bottom, composerHeight)
+                    inspectorPanel.frame(width: inspectorWidth).padding(.top, 40).padding(.bottom, composerInset)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                         .shadow(color: .black.opacity(0.2), radius: 30, x: -8).transition(.move(edge: .trailing))
                 }
@@ -93,7 +94,10 @@ struct AethyrosWorkspace: View {
                     }
                 }
                 .padding(.bottom, 18)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+                // No height measurement here. Measuring the composer and feeding it back into the conversation's
+                // bottom inset made layout change the measurement, which changed layout: the window re-laid the whole
+                // tree every frame and the app sat at ~100% CPU. The dock floats over the transcript, and the
+                // transcript reserves room for it with a fixed inset, so nothing has to be measured.
                 .offset(x: windowCentered ? 0 : (sideWidth - (showInspector ? inspectorWidth : 0)) / 2)
                 .animation(AethyrosMotion.or(AethyrosMotion.open, reduced: reduced), value: liveDelegates?.delegates.count)
                 header(width: w).frame(maxHeight: .infinity, alignment: .top)
@@ -413,7 +417,7 @@ struct AethyrosWorkspace: View {
                     } else {
                         emptyState
                     }
-                    Color.clear.frame(height: max(80, composerHeight + 20)).id("bottom")
+                    Color.clear.frame(height: max(80, composerInset + 20)).id("bottom")
                 }
                 .frame(maxWidth: 780)
                 .padding(.horizontal, 28).padding(.top, 34)
@@ -433,8 +437,12 @@ struct AethyrosWorkspace: View {
                     followOutput = context.geometry.contentSize.height - context.geometry.visibleRect.maxY <= 56
                 }
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-                if followOutput && !userScrolling { reader.scrollTo("bottom", anchor: .bottom) }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY <= 56
+            } action: { _, nearBottom in
+                // Coming back to the end resumes following; leaving it is handled by the phase change above. Scrolling
+                // is not driven from here: doing it inside a geometry callback re-entered layout every frame.
+                if nearBottom, !userScrolling { followOutput = true }
             }
             .overlay(alignment: .trailing) {
                 let visible = model.visibleTurns.filter { $0.address != "aethyros" }
@@ -443,7 +451,7 @@ struct AethyrosWorkspace: View {
                         followOutput = false
                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { reader.scrollTo(id, anchor: .top) }
                     }
-                    .padding(.trailing, 12).padding(.top, 24).padding(.bottom, composerHeight)
+                    .padding(.trailing, 12).padding(.top, 24).padding(.bottom, composerInset)
                     .transition(.opacity)
                 }
             }
@@ -466,7 +474,7 @@ struct AethyrosWorkspace: View {
                         followOutput = true
                         reader.scrollTo("bottom", anchor: .bottom)
                     } label: { Label("Latest", systemImage: "arrow.down").font(AethyrosFont.font(12, .medium)) }
-                    .buttonStyle(.bordered).padding(.trailing, 22).padding(.bottom, composerHeight + 8)
+                    .buttonStyle(.bordered).padding(.trailing, 22).padding(.bottom, composerInset + 8)
                 }
             }
         }
@@ -664,7 +672,6 @@ struct AethyrosWorkspace: View {
             HStack(spacing: 4) {
                 ForEach(InspectorTab.allCases, id: \.self) { tab in
                     Button {
-                        if tab == .activity { activityOpened = true }
                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { inspector = tab }
                     } label: {
                         Text(tab.rawValue).font(AethyrosFont.font(13, .medium)).frame(maxWidth: .infinity).frame(height: 30)
@@ -676,18 +683,12 @@ struct AethyrosWorkspace: View {
                 }
             }
             .padding(4).background(Capsule().fill(p.chip.opacity(0.7)))
-            ZStack {
-                if activityOpened {
-                    activityTab
-                        .opacity(inspector == .activity ? 1 : 0)
-                        .allowsHitTesting(inspector == .activity).accessibilityHidden(inspector != .activity)
-                }
-                supervisorChat
-                    .opacity(inspector == .chat ? 1 : 0)
-                    .allowsHitTesting(inspector == .chat).accessibilityHidden(inspector != .chat)
-                if inspector == .memory {
-                    ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
-                }
+            // Only the pane on screen is built. Keeping the Activity feed and the chat both alive behind opacity(0) had
+            // them re-read the turn's trace on every dock tick, and the feed rebuild is not free.
+            switch inspector {
+            case .chat: supervisorChat
+            case .activity: activityTab
+            case .memory: ScrollView { MemoryPane(store: store, accent: p.gold).padding(.top, 4) }.scrollIndicators(.never)
             }
         }
         .padding(14)

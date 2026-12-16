@@ -109,8 +109,8 @@ class Memory:
         return len(self.added)
 
 
-def run(engine, memory=None, during=None, objective="Fix the failing test.", session=None, address="worker"):
-    task = Task(objective=objective, model=Y, brain=X, strategy="duo", max_dispatches=12, duration_seconds=300,
+def run(engine, memory=None, during=None, objective="Fix the failing test.", session=None, address="worker", duration=300):
+    task = Task(objective=objective, model=Y, brain=X, strategy="duo", max_dispatches=12, duration_seconds=duration,
                 session=session, address=address)
     notes = []
 
@@ -129,6 +129,9 @@ def run(engine, memory=None, during=None, objective="Fix the failing test.", ses
 @pytest.fixture(autouse=True)
 def fast(monkeypatch):
     monkeypatch.setattr(duo2, "POLL", 0)
+    # The stall watchdog counts real seconds; shrink it so a silent worker is nudged and given up on inside the test.
+    monkeypatch.setattr(duo2, "IDLE_AFTER", 0.01)
+    monkeypatch.setattr(duo2, "IDLE_GIVE_UP", 0.01)
 
 
 def sent(engine, needle):
@@ -343,3 +346,25 @@ def test_transcript_helpers():
     card = S.tool_card(tool("b", "bash", "ls", "a\nb", exit=0))
     assert card["kind"] == "shell" and card["command"] == "ls" and card["exit"] == 0
     assert S.kind_of("aethyros_pattern_search") == "mcp" and S.kind_of("webfetch") == "web"
+
+
+def test_a_silent_idle_worker_is_nudged_then_failed_not_left_working():
+    """A worker session that goes idle without ever producing a message used to sit on 'Working' until the time limit.
+    It is now nudged once, and if it stays silent the turn is failed with a reason the user can act on."""
+    engine = Engine([([], False)], {})
+    answer, details, notes = run(engine)
+    assert "duo.idle_nudged" in kinds(notes)
+    assert "duo.idle_gave_up" in kinds(notes)
+    joined = " ".join(answer.uncertainties)
+    assert "went idle without answering" in joined
+    assert "provider answers for this model" in joined
+    # The nudge reached the worker session itself.
+    assert any("been idle without an answer" in p["text"] for p in engine.prompts if p["session"] == engine.worker)
+
+
+def test_an_idle_worker_that_answers_after_the_nudge_still_releases_normally():
+    """The nudge is a prompt, not a failure: a worker that answers afterwards releases its answer as usual."""
+    engine = Engine([([], False), ([assistant(text("w", "Done: the test passes."))], False)], {})
+    answer, details, notes = run(engine)
+    assert "Done: the test passes." in answer.answer
+    assert "duo.idle_gave_up" not in kinds(notes)

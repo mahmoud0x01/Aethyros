@@ -88,6 +88,9 @@ PROGRESS_EVERY = 240             # seconds between progress checks
 PROGRESS_MAX = 4
 TOOL_RECALLS = 3                 # projects recognized from the worker's tool calls per turn
 DELEGATE_CHECK_AFTER = 600       # seconds before Aethyros may read a delegated session
+IDLE_AFTER = 45                  # seconds of an idle worker with no message before it is nudged
+IDLE_GIVE_UP = 120               # seconds after the nudge, still silent: the turn is failed, never left "working"
+IDLE_NUDGES = 1                  # how many times the worker is told to continue before giving up
 # The attention budget: X spends its time where it changes the outcome.
 URGENT = {"gate", "chat", "ask", "learn"}          # the user or the worker is waiting: these never wait for a slot
 RANK = {"high": 3, "normal": 2, "low": 1}
@@ -351,6 +354,9 @@ class Runtime:
         self.gated = None
         self.gate_ran = False
         self.messages = []
+        # A worker that goes idle without a message is a stall, not work: it is nudged once, then given up on.
+        self.idle_since = None           # monotonic time the worker was first seen idle with no new output
+        self.idle_nudges = 0
         self.supervisor_replies = []
         self.delegates = {}
         self.delegate_checks = set()
@@ -477,8 +483,19 @@ class Runtime:
                 await self.send("[Aethyros] Your last run failed at the provider. Continue.")
                 continue
             if not text or text == self.gated:
+                # The worker is idle but has produced nothing new. That is usually a moment between steps, but a
+                # session that stays idle and silent (its model never answered, the run was dropped) used to sit here
+                # until the time limit while the chat showed "Working" and nothing else. After a while it is told to
+                # continue; if it still answers nothing, the turn is failed with what was seen.
+                now = time.monotonic()
+                self.idle_since = self.idle_since or now
+                idle = now - self.idle_since
+                nudged = await self.nudge_idle(idle)
+                if nudged is not None:
+                    return nudged
                 await asyncio.sleep(POLL)
                 continue
+            self.idle_since = None
             answered = self.gated = text
             if not self.solo and (question := ASK.search(text)):
                 # The worker asked Aethyros: answer it and let it continue.
@@ -704,6 +721,36 @@ class Runtime:
         if self.task.project:
             return (f"Selected project folder: {json.dumps(self.task.project)}. Use it as the root of this task. "
                     "Nearby folders share no implied context. Inspect outside the selected folder only when concrete evidence makes it relevant.")
+        return None
+
+    async def nudge_idle(self, idle):
+        """The worker is idle and has said nothing new for `idle` seconds. Nudge it once with what has happened so far;
+        after IDLE_GIVE_UP more silence, release the turn as failed so the chat never sits on "Working" forever.
+
+        Returns the (answer, details) to finish with, or None to keep waiting."""
+        if idle < IDLE_AFTER:
+            return None
+        if self.idle_nudges >= IDLE_NUDGES:
+            if idle < IDLE_AFTER + IDLE_GIVE_UP:
+                return None
+            text, _ = last_text(self.messages)
+            self.note("duo.idle_gave_up", {"seconds": int(idle), "worker_messages": len(self.messages) - self.history})
+            why = "The worker went idle without answering"
+            done = [f"{why}; stopped it after {int(idle)} s of silence."]
+            if not text:
+                # Name the common causes so the user has something to act on.
+                done.append("No message reached the session: check that the worker's provider answers for this model "
+                            "(the same model in a chat without a project is a quick comparison).")
+            return self.release(text or None, done)
+        self.idle_nudges += 1
+        self.note("duo.idle_nudged", {"seconds": int(idle)})
+        try:
+            await self.send("[Aethyros] You have been idle without an answer. Continue the task, or say plainly why "
+                            "you cannot.")
+        except Exception as error:
+            # The nudge itself failed: the engine is gone, so the turn cannot proceed.
+            return self.release(None, [f"The worker's session could not be reached ({type(error).__name__})."])
+        self.idle_since = time.monotonic()
         return None
 
     async def relay(self):
