@@ -13,8 +13,6 @@ struct AethyrosWorkspace: View {
     @State private var options = ChatOptions()
     @State private var inspector = InspectorTab.chat
     @State private var inspectorShown = true
-    /// The Activity tab's own scroll and filter state survives switching tabs; it lives in the feed view, not here.
-    @State private var activityAsk = ""
     @State private var supervisorDraft = ""
     @State private var sendingSupervisor = false
     @State private var focusedDelegate: (task: String, delegate: String)?
@@ -537,7 +535,7 @@ struct AethyrosWorkspace: View {
                 if let turn { statusChip(turn) }
             }
             if let answer = turn?.answer {
-                AethyrosReplyContent(source: answer, palette: p)
+                AethyrosMarkdown(source: answer, palette: p)
             } else if let turn, turn.terminal {
                 Text(failureLine(turn)).font(AethyrosFont.font(14)).foregroundStyle(p.muted)
             }
@@ -610,7 +608,7 @@ struct AethyrosWorkspace: View {
             if let turn, turn.terminal {
                 // A turn that ended on a failure shows the failure card, not the stand-in answer.
                 if let answer = turn.answer, !live.hasReply, live.failures.isEmpty || !answer.hasPrefix("The worker stopped before") {
-                    AethyrosReplyContent(source: answer, palette: p)
+                    AethyrosMarkdown(source: answer, palette: p)
                 } else if turn.answer == nil, turn.status == "FAILED", live.failures.isEmpty {
                     // A failure the trace did not classify (the run itself broke): the same card, from the task's status.
                     FailureCard(failure: DuoLive.Failure(kind: "unknown", title: "This run failed",
@@ -699,38 +697,11 @@ struct AethyrosWorkspace: View {
         .padding(.trailing, 12).padding(.bottom, 12).padding(.top, 4)
     }
 
-    /// The Activity tab: the open turn's event feed and a composer to ask Aethyros about it. The feed is rebuilt from
-    /// the trace every render (it is cheap and always current); the tab keeps its own filter and expansion state.
+    /// The Activity tab: what Aethyros did while the worker ran, in the panel's own cards (checks, what it stepped
+    /// in on, files, memory, what it learned). It is the same view the sidebar has carried since before 1.2, kept
+    /// whole; the feed-style card list that briefly replaced it is gone. Chat stays its own tab.
     private var activityTab: some View {
-        let id = model.selectedID ?? model.activeChat?.shown.last(where: { $0.strategy == "duo" })?.id
-        let live = id.flatMap { model.duoLive[$0] } ?? DuoLive()
-        return VStack(alignment: .leading, spacing: 9) {
-            AethyrosActivityFeed(live: live,
-                                 running: id.map { ref in model.turns[ref].map { !$0.terminal } ?? false } ?? false,
-                                 palette: p, reduced: reduced,
-                                 ask: { question in
-                                     activityAsk = question
-                                     Task { await sendSupervisorText(question) }
-                                 },
-                                 openDelegate: { key in
-                                     if let id, let delegate = live.delegates.first(where: { $0.id == key }) {
-                                         withAnimation(AethyrosMotion.or(AethyrosMotion.slide, reduced: reduced)) { focusedDelegate = (id, delegate.id) }
-                                     }
-                                 })
-                .frame(maxHeight: .infinity)
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Ask about the activity", text: $activityAsk, axis: .vertical)
-                    .textFieldStyle(.plain).lineLimit(1...4).font(AethyrosFont.font(13))
-                Button { let draft = activityAsk; Task { if await sendSupervisorText(draft), activityAsk == draft { activityAsk = "" } } } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
-                        .frame(width: 26, height: 26).background(Circle().fill(p.gold)).foregroundStyle(p.goldInk)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Ask Aethyros about the activity")
-                .disabled(activityAsk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sendingSupervisor)
-            }
-            .padding(8).background(RoundedRectangle(cornerRadius: 12).fill(p.card))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.hairline))
-        }
+        ScrollView { aethyrosInspector.padding(.top, 2) }.scrollIndicators(.never)
     }
 
     private var supervisorChat: some View {
@@ -756,7 +727,7 @@ struct AethyrosWorkspace: View {
                                 if message.fromUser {
                                     Text(message.text).font(AethyrosFont.font(13)).textSelection(.enabled)
                                 } else {
-                                    AethyrosReplyContent(source: message.text, palette: p, size: 13)
+                                    AethyrosMarkdown(source: message.text, palette: p, size: 13)
                                 }
                             }
                             .padding(9).frame(maxWidth: .infinity, alignment: .leading)

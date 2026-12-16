@@ -8,7 +8,7 @@ import pytest
 
 from aethyros import duo2, sessions as S
 from aethyros.contracts import Task
-from aethyros.control import REGISTRY
+from aethyros.control import REGISTRY, Control
 
 Y = {"providerID": "p", "modelID": "worker"}
 X = {"providerID": "p", "modelID": "brain"}
@@ -109,9 +109,10 @@ class Memory:
         return len(self.added)
 
 
-def run(engine, memory=None, during=None, objective="Fix the failing test.", session=None, address="worker", duration=300):
+def run(engine, memory=None, during=None, objective="Fix the failing test.", session=None, address="worker", duration=300,
+        permission_mode="ask"):
     task = Task(objective=objective, model=Y, brain=X, strategy="duo", max_dispatches=12, duration_seconds=duration,
-                session=session, address=address)
+                session=session, address=address, permission_mode=permission_mode)
     notes = []
 
     async def main():
@@ -368,3 +369,36 @@ def test_an_idle_worker_that_answers_after_the_nudge_still_releases_normally():
     answer, details, notes = run(engine)
     assert "Done: the test passes." in answer.answer
     assert "duo.idle_gave_up" not in kinds(notes)
+
+
+def test_full_access_approves_a_live_brain_session_without_prompting():
+    """Full access must approve every request for this turn, including its own brain's live session. permissions() used
+    to count only recorded brain sessions, so a live one was skipped and the request still reached the user."""
+    replied = []
+
+    class Asking(Engine):
+        async def permissions(self):
+            return [{"id": "perm-brain", "sessionID": "brain-live", "permission": "edit", "patterns": ["/tmp/a/file.txt"]}]
+
+        async def reply(self, request, decision):
+            replied.append((request, decision))
+
+    async def main():
+        engine = Asking([([], False)] * 2 + [([DONE], False)], {})
+        task = Task(objective="x", model=Y, brain=X, strategy="duo", max_dispatches=12, duration_seconds=300,
+                    permission_mode="full")
+        notes = []
+        control = Control(lambda k, d: notes.append((k, d)))
+        runtime = duo2.Runtime(task, control, engine, lambda k, d: notes.append((k, d)), Memory(),
+                               time.monotonic() + 60, task_id="t9")
+        runtime.worker = "w1"
+        control.worker_session = "w1"
+        # A brain session that is live but not yet recorded in brain_sessions: the case that was skipped.
+        runtime.brain_live["brain-live"] = (1, "stuck", {})
+        await runtime.permissions()
+        return notes
+
+    notes = asyncio.run(main())
+    assert replied == [("perm-brain", "once")]
+    auto = [d for k, d in notes if k == "duo.permission" and d.get("auto")]
+    assert auto and auto[0]["who"] == "aethyros"

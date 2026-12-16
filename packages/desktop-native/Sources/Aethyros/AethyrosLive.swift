@@ -692,7 +692,7 @@ struct DuoSession: View {
                 steer("permission:\(reply)", request)
             }
         case .worker(_, let text):
-            AethyrosReplyContent(source: text, palette: p)
+            AethyrosMarkdown(source: text, palette: p)
         case .aethyros(_, let step):
             AethyrosInterjection(step: step, memories: step.memories.compactMap { live.memories[$0] }, palette: p, reduced: reduced)
         case .recall(let n):

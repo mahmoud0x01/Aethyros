@@ -1130,8 +1130,11 @@ class Runtime:
             pending = await self.sessions.permissions()
         except Exception:
             return
+        # The same sessions questions() counts, plus a live brain session that has not yet been recorded in
+        # brain_sessions. Leaving those out meant a brain request in full-access mode was never seen here, so it was
+        # never auto-approved and still surfaced as a prompt to the user.
         delegates = {row["session"] for row in self.delegates.values()}
-        ours = {self.worker} | self.brain_sessions | delegates
+        ours = {self.worker} | set(self.brain_live) | self.brain_sessions | delegates
         for request in pending or []:
             rid, session = request.get("id"), request.get("sessionID")
             if session not in ours or rid in self.control.permissions:

@@ -1,6 +1,6 @@
 [package]
 name = "aethyros"
-version = "1.2.2"
+version = "1.2.3"
 description = "Aethyros: a supervised agent with a brain that watches, steps in and learns"
 authors = ["Mahmoud (github.com/mahmoud0x01)"]
 license = "MIT"

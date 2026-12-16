@@ -115,7 +115,7 @@ struct AethyrosDelegateFocus: View {
     private func block(_ label: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.signal)
-            AethyrosReplyContent(source: text, palette: palette, size: 14)
+            AethyrosMarkdown(source: text, palette: palette, size: 14)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
